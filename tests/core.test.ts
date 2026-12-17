@@ -1,0 +1,60 @@
+// @vitest-environment jsdom
+import { describe, expect, it } from 'vitest';
+import { summarize } from '../lib/counts';
+import { asinFromUrl, mergeVideo, parseProduct, parseResponse, parseVideos } from '../lib/parser';
+import { estimateEarnings, estimateUnits } from '../lib/scoring';
+
+const id = (n: string) => `amzn1.vse.video.${n}`;
+const doc = (html: string) => new DOMParser().parseFromString(html, 'text/html');
+
+describe('parser', () => {
+  it('reads ASINs from product URLs only', () => {
+    expect(asinFromUrl('https://www.amazon.com/x/dp/B0HJH8LN7P?th=1')).toBe('B0HJH8LN7P');
+    expect(asinFromUrl('https://www.amazon.com/s?k=headset')).toBeNull();
+  });
+  it('extracts and dedupes videos with type, variant and placement', () => {
+    const v = parseVideos(doc(`
+      <div id="vse-ib-rvs"><div data-video-ref-id="${id('a1')}" data-creator-type="Influencer" data-product-asin="B0HJH8LN7P"></div></div>
+      <div data-aci-content-id="${id('a1')}"></div>
+      <div data-aci-content-id="amzn1.ive.seller.video.b2" data-creator-type="Seller"></div>
+      <div data-aci-content-id="not-a-video"></div>`));
+    expect(v).toEqual([
+      { id: id('a1'), creatorType: 'Influencer', sourceAsin: 'B0HJH8LN7P', placement: 'upper' },
+      { id: 'amzn1.ive.seller.video.b2', creatorType: 'Seller', sourceAsin: null, placement: 'bottom_only' },
+    ]);
+  });
+  it('reads bare IDs out of JSON as unclassified', () => {
+    expect(parseResponse(JSON.stringify({ videos: [id('c3'), id('c3')] }))).toEqual([
+      { id: id('c3'), creatorType: 'Unknown', sourceAsin: null, placement: 'none' },
+    ]);
+  });
+  it('never downgrades known values', () => {
+    const known = { id: 'x', creatorType: 'Influencer', sourceAsin: 'A', placement: 'upper' } as const;
+    expect(mergeVideo(known, { id: 'x', creatorType: 'Unknown', sourceAsin: null, placement: 'none' })).toEqual(known);
+  });
+  it('reads price, BSR and bought-past-month', () => {
+    const p = parseProduct(doc(`
+      <div id="corePrice_feature_div"><span class="a-price"><span class="a-offscreen">$1,039.99</span></span></div>
+      <div id="socialProofingAsinFaceout_feature_div">5K+ bought in past month</div>
+      <div id="prodDetails">Best Sellers Rank #1,234 in Electronics</div>`), 'B0HJH8LN7P');
+    expect(p).toEqual({ asin: 'B0HJH8LN7P', price: 1039.99, bsr: 1234, boughtPastMonth: 5000 });
+  });
+});
+
+describe('counts and scoring', () => {
+  it('separates exact, sibling and unknown variants', () => {
+    const mk = (i: string, sourceAsin: string | null) => ({ id: i, creatorType: 'Influencer' as const, sourceAsin, placement: 'none' as const });
+    expect(summarize('A', [mk('1', 'A'), mk('2', 'B'), mk('3', null)])).toMatchObject({ exact: 1, sibling: 1, unknownVariant: 1 });
+  });
+  it('estimates units', () => {
+    expect(estimateUnits(5000, null)).toBe(5750);
+    expect(estimateUnits(null, 1)).toBe(25000);
+    expect(estimateUnits(null, null)).toBeNull();
+  });
+  it('estimates earnings with the onsite rate', () => {
+    const base = { units: 1000, price: 40, category: 'Headphones / Apparel / Shoes', conversionShare: 0.1, placement: 'upper' } as const;
+    expect(estimateEarnings({ ...base, competitors: 0 })).toBeCloseTo(50);
+    expect(estimateEarnings({ ...base, competitors: 1 })).toBeCloseTo(25);
+    expect(estimateEarnings({ ...base, price: null, competitors: 0 })).toBeNull();
+  });
+});
