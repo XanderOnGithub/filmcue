@@ -20,12 +20,16 @@ units    = boughtPastMonth * 1.15, else clamp(round(120000 / BSR^0.72), 10, 2500
 pool     = units * price * videoShare * onsiteRate
 earnings = pool / (1 + competitors^0.9) * placementMultiplier
 ```
-- `competitors` = exact-ASIN + unknown-variant influencer videos. Known siblings are excluded.
+- `competitors` = all influencer videos seen, including sibling variants. They don't share commission, but they compete for the same viewers.
 - Placement multiplier: upper 1.25, bottom 0.90, none 0.85.
 - Constants come from the original spec and are **uncalibrated**.
 
+## Where videos live (checked on live pages 2026-12-17, logged out)
+- Carousel: `[data-aci-content-id]` elements with `data-creator-type` and `data-product-asin`. `data-video-ref-id` is usually a different ID.
+- Image block: inline script JSON with `"groupType":"IB_G1"` (seller) or `IB_G2` (influencer). Some videos appear only here.
+
 ## Known weak spots
-- Selectors for placement, price, BSR and "bought in past month" are unverified on live pages.
+- The `IB_G2` / upper path is covered by a unit test from the spec's description; confirm it on a live page that has one.
 - The sniffer filters URLs by `relatedvideos|countandstatus|vse`; Amazon may use other endpoints.
 - A response is attributed to the ASIN in the page URL. It could contain other products' videos (cross-carousel bleed). JSON-only IDs show as Unclassified and don't affect earnings.
 - The DOM scan reads the whole page, so videos from recommendation carousels may be counted.

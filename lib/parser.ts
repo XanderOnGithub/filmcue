@@ -16,6 +16,7 @@ export interface Product {
 }
 
 const ID_PATTERN = /amzn1\.(?:vse|ive\.seller)\.video\.[A-Za-z0-9]+/g;
+const IMAGE_BLOCK = /"groupType"\s*:\s*"IB_G([12])"\s*,\s*"aciContentId"\s*:\s*"(amzn1\.(?:vse|ive\.seller)\.video\.[A-Za-z0-9]+)"/g;
 const UPPER = '[id*="vse-ib-rvs"], [class*="vse-ib-rvs"], [id*="IB_G2"], [class*="IB_G2"], [data-placement*="IB_G2"]';
 
 export function asinFromUrl(url: string): string | null {
@@ -35,9 +36,11 @@ function creatorTypeOf(el: Element): CreatorType {
 /** Videos identified by Amazon's data attributes. Works on a full page or a parsed fragment. */
 export function parseVideos(root: ParentNode): Video[] {
   const found = new Map<string, Video>();
+  const add = (v: Video) => found.set(v.id, found.has(v.id) ? mergeVideo(found.get(v.id)!, v) : v);
   for (const el of root.querySelectorAll('[data-video-ref-id], [data-aci-content-id]')) {
-    const raw = el.getAttribute('data-video-ref-id') || el.getAttribute('data-aci-content-id') || '';
-    const id = raw.match(ID_PATTERN)?.[0];
+    // On live pages data-video-ref-id is usually a different ID (e.g. "CreatorStudio:..."), so check both.
+    const id = [el.getAttribute('data-aci-content-id'), el.getAttribute('data-video-ref-id')]
+      .map((raw) => raw?.match(ID_PATTERN)?.[0]).find(Boolean);
     if (!id) continue;
     const video: Video = {
       id,
@@ -45,7 +48,18 @@ export function parseVideos(root: ParentNode): Video[] {
       sourceAsin: el.closest('[data-product-asin]')?.getAttribute('data-product-asin')?.toUpperCase() || null,
       placement: el.closest(UPPER) ? 'upper' : 'bottom_only',
     };
-    found.set(id, found.has(id) ? mergeVideo(found.get(id)!, video) : video);
+    add(video);
+  }
+  // Image-block videos exist only in inline script JSON. G1 = seller, G2 = influencer (upper placement).
+  for (const script of root.querySelectorAll('script')) {
+    for (const [, group, id] of (script.textContent ?? '').matchAll(IMAGE_BLOCK)) {
+      add({
+        id: id!,
+        creatorType: group === '2' ? 'Influencer' : 'Seller',
+        sourceAsin: null,
+        placement: group === '2' ? 'upper' : 'none',
+      });
+    }
   }
   return [...found.values()];
 }

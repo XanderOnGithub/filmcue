@@ -27,12 +27,13 @@ A Chrome MV3 extension (WXT + TypeScript) that counts videos on an Amazon produc
 2. **Data stays in `chrome.storage.local`.** No uploading or sharing scraped data.
 3. **Don't add permissions or host matches** without asking the owner.
 4. **Use onsite commission rates**, not standard Associates rates. See `docs/amazon-research.md`.
-5. **Keep exact-ASIN and sibling-variant videos separate.** Only same-variant purchases pay.
+5. **Keep exact-ASIN and sibling-variant videos separate in the data and UI.** Only same-variant purchases pay, but all influencer videos on the page count as competition.
 6. **Treat page and `postMessage` data as untrusted.** Render with `textContent`, never interpolate it into HTML.
 7. **Don't invent Amazon selectors.** If one needs to change, get real markup from the owner and add it as a test case.
 8. Keep `lib/scoring.ts` and `lib/counts.ts` free of DOM and browser APIs.
 
 ## Before editing
 - Data flow and known weak spots: `docs/architecture.md`
+- UI changes: `docs/style-guide.md`
 - What's next: `docs/roadmap.md`
 - `docs/original-spec.md` is history. Where it conflicts with this file, this file wins.

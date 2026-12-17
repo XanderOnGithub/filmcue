@@ -8,6 +8,8 @@ export function summarize(asin: string, videos: Video[]) {
     ? 'upper'
     : videos.some((v) => v.placement === 'bottom_only') ? 'bottom_only' : 'none';
   return {
+    // Every influencer video shown on the page competes for viewers, whichever variant it pays on.
+    competitors: influencer.length,
     exact,
     unknownVariant,
     sibling: influencer.length - exact - unknownVariant,

@@ -23,6 +23,24 @@ describe('parser', () => {
       { id: 'amzn1.ive.seller.video.b2', creatorType: 'Seller', sourceAsin: null, placement: 'bottom_only' },
     ]);
   });
+  // Trimmed from amazon.com/dp/B0HJH8LN7P, 2026-12-17.
+  it('reads live carousel markup, where data-video-ref-id is not the amzn1 ID', () => {
+    expect(parseVideos(doc(`<div class="vse-video-item"
+      data-aci-content-id="amzn1.vse.video.0e8af96858d9451faa7d4785cfa56bcb"
+      data-video-ref-id="CreatorStudio:df19726258b648c2b0412b2bbf4e6d78"
+      data-creator-type="Influencer" data-product-asin="B0HGDJBM7D"></div>`))).toEqual([
+      { id: id('0e8af96858d9451faa7d4785cfa56bcb'), creatorType: 'Influencer', sourceAsin: 'B0HGDJBM7D', placement: 'bottom_only' },
+    ]);
+  });
+  it('reads image-block videos from inline script JSON', () => {
+    const v = parseVideos(doc(`<script>x = [
+      {"groupType":"IB_G1","aciContentId":"amzn1.ive.seller.video.015313351c95431c9837877406538c36"},
+      {"groupType":"IB_G2","aciContentId":"${id('d4')}"}]</script>`));
+    expect(v).toEqual([
+      { id: 'amzn1.ive.seller.video.015313351c95431c9837877406538c36', creatorType: 'Seller', sourceAsin: null, placement: 'none' },
+      { id: id('d4'), creatorType: 'Influencer', sourceAsin: null, placement: 'upper' },
+    ]);
+  });
   it('reads bare IDs out of JSON as unclassified', () => {
     expect(parseResponse(JSON.stringify({ videos: [id('c3'), id('c3')] }))).toEqual([
       { id: id('c3'), creatorType: 'Unknown', sourceAsin: null, placement: 'none' },
@@ -44,7 +62,7 @@ describe('parser', () => {
 describe('counts and scoring', () => {
   it('separates exact, sibling and unknown variants', () => {
     const mk = (i: string, sourceAsin: string | null) => ({ id: i, creatorType: 'Influencer' as const, sourceAsin, placement: 'none' as const });
-    expect(summarize('A', [mk('1', 'A'), mk('2', 'B'), mk('3', null)])).toMatchObject({ exact: 1, sibling: 1, unknownVariant: 1 });
+    expect(summarize('A', [mk('1', 'A'), mk('2', 'B'), mk('3', null)])).toMatchObject({ competitors: 3, exact: 1, sibling: 1, unknownVariant: 1 });
   });
   it('estimates units', () => {
     expect(estimateUnits(5000, null)).toBe(5750);

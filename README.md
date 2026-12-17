@@ -17,4 +17,4 @@ Chrome extension that shows video competition and a rough earnings estimate on A
 `npm run dev` to work on it, `npm run check` to verify. AI agents: start with [AGENTS.md](AGENTS.md).
 
 ## Status
-v0.1. Tested against mock pages built from the spec's selectors. **Not yet verified on live Amazon pages.** Amazon's terms restrict data extraction tools; see [docs/amazon-research.md](docs/amazon-research.md).
+v0.1. Verified on one live Amazon listing (logged out, 2026-12-17); not yet tested broadly or logged in. Amazon's terms restrict data extraction tools; see [docs/amazon-research.md](docs/amazon-research.md).
