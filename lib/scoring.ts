@@ -62,15 +62,24 @@ export type Verdict = 'worth' | 'maybe' | 'skip' | 'unknown' | 'novideo';
 /** Monthly dollar cutoffs for the verdict. Starting values, not calibrated. */
 export const THRESHOLDS = { worth: 30, maybe: 10 };
 
+/**
+ * Competing videos at or above this count make the listing "Skip it" whatever the sales. First data point
+ * (owner, 2026-12-17): 9 influencer videos on a 115,000-unit product was a skip. Uncalibrated.
+ */
+export const CROWDED_AT = 8;
+
+export const isCrowded = (competitors: number) => competitors >= CROWDED_AT;
+
 /** Pays per sale: price times the onsite rate. */
 export function commissionPerSale(price: number | null, category: Category): number | null {
   return price === null ? null : Math.round(price * ONSITE_RATES[category] * 100) / 100;
 }
 
 /** `hasCarousel` false means the page has no related-videos section, so there is no slot to compete for. */
-export function verdictFor(earnings: number | null, ready: boolean, hasCarousel = true): Verdict {
+export function verdictFor(earnings: number | null, ready: boolean, hasCarousel = true, competitors = 0): Verdict {
   if (ready && !hasCarousel) return 'novideo';
   if (!ready || earnings === null) return 'unknown';
+  if (isCrowded(competitors)) return 'skip';
   if (earnings >= THRESHOLDS.worth) return 'worth';
   return earnings >= THRESHOLDS.maybe ? 'maybe' : 'skip';
 }

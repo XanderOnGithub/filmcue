@@ -22,6 +22,7 @@ earnings = pool / (1 + competitors^0.9) * placementMultiplier
 ```
 - `competitors` = all influencer videos seen (including sibling variants) + unclassified videos + `unseen`.
 - `unseen` = Amazon's `totalVideoCount` minus videos found, floored at 0.
+- Crowded rule: `CROWDED_AT = 8` competing videos forces "Skip it", whatever the estimate. One owner data point so far (`docs/calibration.tsv`).
 - Verdict: `>= $30` Worth making, `>= $10` Maybe, below that Skip it. A verdict shows once Amazon's total is known, any video was found, or the page has been settled for 1.5 s. Before that the card says "Reading the page…". Cutoffs are in `THRESHOLDS`, uncalibrated.
 - Category is guessed from the Best Sellers Rank category (`detectCategory`) and can be overridden.
 - Placement multiplier: upper 1.25, bottom 0.90, none 0.85.

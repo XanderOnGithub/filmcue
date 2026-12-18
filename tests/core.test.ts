@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { summarize } from '../lib/counts';
 import { toTsv, type Row } from '../lib/export';
 import { asinFromUrl, hasVideoCarousel, mergeVideo, parseProduct, parseResponse, parseVideos } from '../lib/parser';
-import { commissionPerSale, detectCategory, estimateEarnings, estimateUnits, verdictFor } from '../lib/scoring';
+import { commissionPerSale, detectCategory, isCrowded, estimateEarnings, estimateUnits, verdictFor } from '../lib/scoring';
 
 const id = (n: string) => `amzn1.vse.video.${n}`;
 const doc = (html: string) => new DOMParser().parseFromString(html, 'text/html');
@@ -176,5 +176,15 @@ describe('brand pages', () => {
   it('computes commission per sale from price and onsite rate', () => {
     expect(commissionPerSale(99.95, 'Other')).toBe(1);
     expect(commissionPerSale(null, 'Other')).toBeNull();
+  });
+});
+
+describe('crowded listings', () => {
+  it('skips a crowded listing even when the estimate is large', () => {
+    // Owner's call, 2026-12-17: BIODANCE eye patches, 9 influencer videos, estimate $478/mo, "too many videos".
+    expect(verdictFor(478, true, true, 9)).toBe('skip');
+    expect(verdictFor(478, true, true, 5)).toBe('worth');
+    expect(isCrowded(7)).toBe(false);
+    expect(isCrowded(8)).toBe(true);
   });
 });
