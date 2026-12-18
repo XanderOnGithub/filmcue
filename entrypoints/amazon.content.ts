@@ -7,33 +7,49 @@ import { remember } from '@/lib/storage';
 const css = `
 :host {
   all: initial;
-  --fc-bg: #111418; --fc-surface: #1b2027; --fc-border: #303741;
-  --fc-text: #f3f4f6; --fc-text-muted: #a1a9b5; --fc-focus: #7cb7ff;
-  --fc-worth: #4ade80; --fc-maybe: #fbbf24; --fc-skip: #f87171;
-  --fc-space-1: 4px; --fc-space-2: 8px; --fc-space-3: 12px; --fc-space-4: 16px;
-  --fc-radius-s: 8px; --fc-radius-l: 16px;
-  --fc-font-s: 11px; --fc-font-m: 13px; --fc-font-l: 28px;
+  --fc-bg: #ffffff; --fc-surface: #f3f4f6; --fc-border: #e1e4e8;
+  --fc-text: #14171c; --fc-text-muted: #596270; --fc-accent: #2563eb; --fc-focus: #2563eb;
+  --fc-worth: #15803d; --fc-on-worth: #ffffff; --fc-maybe: #fbbf24; --fc-on-maybe: #1f1300;
+  --fc-skip: #dc2626; --fc-on-skip: #ffffff; --fc-neutral: #e5e7eb; --fc-on-neutral: #14171c;
+  --fc-shadow: 0 8px 28px rgb(20 23 28 / .14);
+  --fc-space-1: 4px; --fc-space-2: 8px; --fc-space-3: 12px; --fc-space-4: 16px; --fc-space-5: 20px;
+  --fc-radius-s: 8px; --fc-radius-l: 16px; --fc-radius-pill: 999px;
+  --fc-font-s: 11px; --fc-font-m: 13px; --fc-font-pill: 12px; --fc-font-stat: 20px; --fc-font-l: 28px;
+}
+@media (prefers-color-scheme: dark) {
+  :host {
+    --fc-bg: #111418; --fc-surface: #1b2027; --fc-border: #303741;
+    --fc-text: #f3f4f6; --fc-text-muted: #a1a9b5; --fc-accent: #7cb7ff; --fc-focus: #7cb7ff;
+    --fc-worth: #4ade80; --fc-on-worth: #0b1f10; --fc-maybe: #fbbf24; --fc-on-maybe: #1f1300;
+    --fc-skip: #f87171; --fc-on-skip: #2a0a0a; --fc-neutral: #303741; --fc-on-neutral: #f3f4f6;
+    --fc-shadow: 0 8px 28px rgb(0 0 0 / .45);
+  }
 }
 .card { position: fixed; right: var(--fc-space-4); bottom: var(--fc-space-4); z-index: 2147483647;
   box-sizing: border-box; width: 272px; max-height: calc(100vh - 2 * var(--fc-space-4)); overflow-y: auto;
   background: var(--fc-bg); color: var(--fc-text); border: 1px solid var(--fc-border);
   border-radius: var(--fc-radius-l); padding: var(--fc-space-3) var(--fc-space-4);
-  font: 400 var(--fc-font-m)/1.45 system-ui, sans-serif; box-shadow: 0 8px 28px rgb(0 0 0 / .35); }
+  font: 400 var(--fc-font-m)/1.45 'Inter', system-ui, sans-serif; box-shadow: var(--fc-shadow); }
+.brand { display: flex; align-items: center; gap: var(--fc-space-2); }
 header { display: flex; justify-content: space-between; align-items: center; font-weight: 600; }
-button { width: 28px; height: 28px; background: var(--fc-surface); border: 1px solid var(--fc-border);
-  border-radius: var(--fc-radius-s); color: inherit; cursor: pointer; font: inherit; }
-:is(button, select, input, summary):focus-visible { outline: 2px solid var(--fc-focus); outline-offset: 1px; }
-.hero { font-size: var(--fc-font-l); line-height: 1.15; font-weight: 600; margin-top: var(--fc-space-2);
+#close { width: 28px; height: 28px; margin-right: calc(-1 * var(--fc-space-2)); padding: 0; background: none; border: 0;
+  color: var(--fc-text-muted); cursor: pointer; display: flex; align-items: center; justify-content: center; }
+#close:hover { color: var(--fc-text); }
+:is(button, select, input, summary):focus-visible { outline: 2px solid var(--fc-focus); outline-offset: 1px; border-radius: var(--fc-radius-s); }
+#verdict { display: inline-block; margin-top: var(--fc-space-4); padding: var(--fc-space-1) var(--fc-space-3);
+  border-radius: var(--fc-radius-pill); font-size: var(--fc-font-pill); line-height: 1.4; font-weight: 600;
+  background: var(--fc-neutral); color: var(--fc-on-neutral); }
+#verdict[data-v="worth"] { background: var(--fc-worth); color: var(--fc-on-worth); }
+#verdict[data-v="maybe"] { background: var(--fc-maybe); color: var(--fc-on-maybe); }
+#verdict[data-v="skip"] { background: var(--fc-skip); color: var(--fc-on-skip); }
+.hero { font-size: var(--fc-font-l); line-height: 1.15; font-weight: 600; margin-top: var(--fc-space-4);
   font-variant-numeric: tabular-nums; }
-.caption { color: var(--fc-text-muted); font-size: var(--fc-font-s); }
-#verdict { margin-top: var(--fc-space-3); font-weight: 600; color: var(--fc-text-muted); }
-#verdict[data-v="worth"] { color: var(--fc-worth); }
-#verdict[data-v="maybe"] { color: var(--fc-maybe); }
-#verdict[data-v="skip"] { color: var(--fc-skip); }
-#verdict + .hero { margin-top: var(--fc-space-1); }
-.summary { margin-top: var(--fc-space-3); }
-details { border-top: 1px solid var(--fc-border); margin-top: var(--fc-space-3); padding-top: var(--fc-space-3); }
-summary { cursor: pointer; color: var(--fc-text-muted); }
+.caption { color: var(--fc-text-muted); font-size: var(--fc-font-s); margin-top: var(--fc-space-2); min-height: 16px; }
+.stats { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--fc-space-2); margin-top: var(--fc-space-5); }
+.stat b { display: block; font-size: var(--fc-font-stat); line-height: 1.2; font-weight: 600; font-variant-numeric: tabular-nums; }
+.stat span { color: var(--fc-text-muted); font-size: var(--fc-font-s); }
+details { border-top: 1px solid var(--fc-border); margin-top: var(--fc-space-4); padding-top: var(--fc-space-2); }
+summary { cursor: pointer; color: var(--fc-text-muted); padding: var(--fc-space-1) 0; }
 section { border-top: 1px solid var(--fc-border); margin-top: var(--fc-space-3); padding-top: var(--fc-space-3); }
 h2 { margin: 0 0 var(--fc-space-2); color: var(--fc-text-muted); font-size: var(--fc-font-s); font-weight: 600;
   letter-spacing: .06em; text-transform: uppercase; }
@@ -43,45 +59,50 @@ label { display: block; color: var(--fc-text-muted); font-size: var(--fc-font-s)
 label + label { margin-top: var(--fc-space-2); }
 select, input { box-sizing: border-box; width: 100%; height: 32px; margin-top: var(--fc-space-1);
   background: var(--fc-surface); color: var(--fc-text); border: 1px solid var(--fc-border);
-  border-radius: var(--fc-radius-s); padding: 0 var(--fc-space-2); font: 400 var(--fc-font-m) system-ui, sans-serif; }
+  border-radius: var(--fc-radius-s); padding: 0 var(--fc-space-2); font: 400 var(--fc-font-m) 'Inter', system-ui, sans-serif; }
 [hidden] { display: none !important; }
 `;
 
 const html = `
 <div class="card" role="region" aria-label="FilmCue">
-  <header><span>FilmCue</span><button id="toggle" type="button" aria-label="Collapse or expand">–</button></header>
-  <div id="body">
-    <div id="verdict" role="status"></div>
-    <div class="hero" id="earnings"></div>
-    <div class="caption" id="caption"></div>
-    <div class="summary" id="summary"></div>
-    <details>
-      <summary>Details</summary>
-      <section>
-        <h2>Influencer videos</h2>
-        <dl>
-          <dt>This variant</dt><dd id="exact"></dd>
-          <dt>Other variants</dt><dd id="sibling"></dd>
-          <dt>Variant unknown</dt><dd id="unknownVariant"></dd>
-        </dl>
-      </section>
-      <section>
-        <h2>Listing</h2>
-        <dl>
-          <dt>Seller videos</dt><dd id="seller"></dd>
-          <dt>Unclassified videos</dt><dd id="unclassified"></dd>
-          <dt>Not loaded yet</dt><dd id="unseen"></dd>
-          <dt>Placement</dt><dd id="placement"></dd>
-          <dt>Units / month (est.)</dt><dd id="units"></dd>
-        </dl>
-      </section>
-      <section>
-        <h2>Assumptions</h2>
-        <label>Category (onsite rate)<select id="category"></select></label>
-        <label>% of sales driven by video (a guess)<input id="share" type="number" min="0" max="100" step="1"></label>
-      </section>
-    </details>
+  <header>
+    <span class="brand"><svg width="16" height="16" viewBox="0 0 128 128" aria-hidden="true"><rect width="128" height="128" rx="28" fill="#2563eb"/><path d="M51 41L93 64L51 87Z" fill="#fff" stroke="#fff" stroke-width="8" stroke-linejoin="round"/></svg>FilmCue</span>
+    <button id="close" type="button" aria-label="Close FilmCue"><svg width="12" height="12" viewBox="0 0 12 12" aria-hidden="true"><path d="M2 2l8 8M10 2l-8 8" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg></button>
+  </header>
+  <div id="verdict" role="status"></div>
+  <div class="hero" id="earnings"></div>
+  <div class="caption" id="caption"></div>
+  <div class="stats">
+    <div class="stat"><b id="sTotal"></b><span>Videos</span></div>
+    <div class="stat"><b id="sInfluencer"></b><span>Influencer</span></div>
+    <div class="stat"><b id="sSeller"></b><span>Seller</span></div>
   </div>
+  <details>
+    <summary>Details</summary>
+    <section>
+      <h2>Influencer videos</h2>
+      <dl>
+        <dt>This variant</dt><dd id="exact"></dd>
+        <dt>Other variants</dt><dd id="sibling"></dd>
+        <dt>Variant unknown</dt><dd id="unknownVariant"></dd>
+      </dl>
+    </section>
+    <section>
+      <h2>Listing</h2>
+      <dl>
+        <dt>Seller videos</dt><dd id="seller"></dd>
+        <dt>Unclassified videos</dt><dd id="unclassified"></dd>
+        <dt>Not loaded yet</dt><dd id="unseen"></dd>
+        <dt>Placement</dt><dd id="placement"></dd>
+        <dt>Units / month (est.)</dt><dd id="units"></dd>
+      </dl>
+    </section>
+    <section>
+      <h2>Assumptions</h2>
+      <label>Category (onsite rate)<select id="category"></select></label>
+      <label>% of sales driven by video (a guess)<input id="share" type="number" min="0" max="100" step="1"></label>
+    </section>
+  </details>
 </div>`;
 
 export default defineContentScript({
@@ -101,6 +122,7 @@ export default defineContentScript({
     share.value = '10';
 
     let asin: string | null = null;
+    let dismissed: string | null = null; // ASIN whose card the user closed
     let videos: Video[] = [];
 
     const render = () => {
@@ -120,10 +142,9 @@ export default defineContentScript({
         unknown: s.ready ? 'Not enough data' : 'Scroll to the videos to check' }[verdict];
       $('earnings').textContent = verdict === 'unknown' ? '—' : `~$${Math.round(earnings!)}/mo`;
       $('caption').textContent = verdict === 'unknown' ? '' : 'Rough estimate for one new video';
-      $('summary').textContent = [
-        `${s.total} ${s.total === 1 ? 'video' : 'videos'}`,
-        ...(s.ready ? [`${s.influencer} influencer`, `${s.seller} seller`] : []),
-      ].join(' · ');
+      $('sTotal').textContent = String(s.total);
+      $('sInfluencer').textContent = s.ready ? String(s.influencer) : '—';
+      $('sSeller').textContent = s.ready ? String(s.seller) : '—';
       for (const k of ['exact', 'unknownVariant', 'sibling', 'seller', 'unclassified', 'unseen'] as const) {
         $(k).textContent = String(s[k]);
       }
@@ -140,20 +161,17 @@ export default defineContentScript({
 
     const scan = () => {
       const current = asinFromUrl(location.href);
-      if (current !== asin) { asin = current; videos = []; categoryChosen = false; }
+      if (current !== asin) { asin = current; videos = []; categoryChosen = false; dismissed = null; }
       if (!asin) { host.remove(); return; }
+      void add(asin, parseVideos(document)); // keep collecting even if the card is closed
+      if (asin === dismissed) return;
       if (!host.isConnected) document.body.append(host);
       render();
-      void add(asin, parseVideos(document));
     };
 
     category.addEventListener('change', () => { categoryChosen = true; render(); });
     share.addEventListener('input', render);
-    $('toggle').addEventListener('click', () => {
-      const body = $('body');
-      body.hidden = !body.hidden;
-      $('toggle').textContent = body.hidden ? '+' : '–';
-    });
+    $('close').addEventListener('click', () => { dismissed = asin; host.remove(); });
 
     window.addEventListener('message', (e) => {
       if (e.source !== window || e.origin !== location.origin || e.data?.source !== 'filmcue') return;
