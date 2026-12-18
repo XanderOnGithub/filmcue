@@ -1,4 +1,5 @@
 import { summarize } from '@/lib/counts';
+import { browser } from 'wxt/browser';
 import { asinFromUrl, hasVideoCarousel, parseProduct, parseResponse, parseVideos, type Video } from '@/lib/parser';
 import { commissionPerSale, detectCategory, isCrowded, estimateEarnings, estimateUnits, ONSITE_RATES, verdictFor, type Category } from '@/lib/scoring';
 import { toTsv, type Row } from '@/lib/export';
@@ -256,6 +257,12 @@ export default defineContentScript({
     void refreshSaved();
 
     $('close').addEventListener('click', () => { dismissed = asin; host.remove(); });
+
+    // The toolbar popup asks whether a card exists here and can bring a closed card back.
+    browser.runtime.onMessage.addListener((message, _sender, reply) => {
+      if (message?.filmcue === 'status') reply({ product: asin !== null, shown: host.isConnected });
+      else if (message?.filmcue === 'show') { dismissed = null; scan(); reply({ ok: true }); }
+    });
 
     window.addEventListener('message', (e) => {
       if (e.source !== window || e.origin !== location.origin || e.data?.source !== 'filmcue') return;

@@ -40,6 +40,9 @@ Some pages (checked: Beats Solo 4, a brand page; Amazon device pages such as Ech
 ## Loading the carousel without scrolling
 Amazon loads the carousel when `#vse-placeholder-related-videos` (about 7,500px down the page) scrolls into view. `peek()` in `amazon.content.ts` scrolls it into view once per product, waits up to 2.5 s for `[data-aci-content-id]` to appear, then restores the scroll position. The page makes its own request, so rule 1 holds: the extension sends none. Before the carousel loads, Amazon's `totalVideoCount` still counts the rest as competition, and the card shows `N+` on the influencer and seller counts.
 
+## Toolbar popup
+Clicking the toolbar icon opens `entrypoints/popup`. It asks the content script on the active tab for `{filmcue:'status'}` (no `tabs` permission needed; an error means "not an Amazon page") and can send `{filmcue:'show'}` to bring back a closed card. It also holds the Copy all / Clear test-data buttons. Amazon tabs opened before the extension was installed or updated have no content script until refreshed.
+
 ## Test data export
 Each product with a verdict is saved as one row in `chrome.storage.local["rows"]` (last view wins). **Details > Test data > Copy all** copies a header plus every row as tab-separated text, with empty `your_call` and `notes` columns for hand entry. **Clear** deletes the rows. Local only, nothing is uploaded.
 

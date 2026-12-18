@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="manifest.type" content="browser_action">
+  <title>FilmCue</title>
+  <link rel="stylesheet" href="./style.css">
+</head>
+<body>
+  <header>
+    <img src="/icon/48.png" width="20" height="20" alt="">
+    <strong>FilmCue</strong>
+  </header>
+  <p id="status" role="status">Checking this page…</p>
+  <button class="btn primary" id="show" type="button" hidden>Show card on this page</button>
+  <section>
+    <h2>Test data</h2>
+    <p id="saved" class="muted"></p>
+    <div class="row">
+      <button class="btn" id="copy" type="button">Copy all</button>
+      <button class="btn" id="clear" type="button">Clear</button>
+    </div>
+  </section>
+  <script type="module" src="./main.ts"></script>
+</body>
+</html>
