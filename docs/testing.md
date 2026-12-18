@@ -15,5 +15,5 @@ Mix them. From Best Sellers for five categories, take the product at rank ~5, ~4
 
 ## Report back
 - Pasted rows.
-- Any product where the card looks wrong (counts off, no card, `Not enough data`). Save the page (Ctrl+S) for those.
+- Any product where the card looks wrong (counts off, no card, `Reading the page…` that never ends, a `Maybe` with "No dollar estimate"). Save the page (Ctrl+S) for those.
 - A product with **review videos** (customer videos in the reviews), saved page or link, so they can be parsed.

@@ -1,6 +1,6 @@
 import { summarize } from '@/lib/counts';
 import { browser } from 'wxt/browser';
-import { asinFromUrl, hasVideoCarousel, parseProduct, parseResponse, parseVideos, type Video } from '@/lib/parser';
+import { asinFromUrl, hasEmptyVideoSection, hasVideoCarousel, parseProduct, parseResponse, parseVideos, type Video } from '@/lib/parser';
 import { commissionPerSale, detectCategory, isCrowded, estimateEarnings, estimateUnits, ONSITE_RATES, verdictFor, type Category } from '@/lib/scoring';
 import { toTsv, type Row } from '@/lib/export';
 import { clearRows, loadRows, loadShare, remember, saveRow, saveShare } from '@/lib/storage';
@@ -144,7 +144,8 @@ export default defineContentScript({
       if (!asin) return;
       const p = parseProduct(document, asin);
       const settled = document.readyState === 'complete' && Date.now() - since > 1500;
-      const s = summarize(asin, videos, p.videoTotal, settled);
+      const emptySection = hasEmptyVideoSection(document);
+      const s = summarize(asin, videos, p.videoTotal, settled, emptySection);
       if (!categoryChosen) category.value = detectCategory(p.category);
       const units = estimateUnits(p.boughtPastMonth, p.bsr);
       const earnings = estimateEarnings({
@@ -152,14 +153,22 @@ export default defineContentScript({
         conversionShare: Math.min(100, Math.max(0, Number(share.value) || 0)) / 100,
         competitors: s.competitors, placement: s.placement,
       });
-      const hasCarousel = hasVideoCarousel(document) || videos.some((v) => v.creator !== undefined);
-      const verdict = verdictFor(earnings, s.ready, hasCarousel, s.competitors);
+      const hasCarousel = emptySection || hasVideoCarousel(document) || videos.some((v) => v.creator !== undefined);
+      const openField = emptySection && s.total === 0;
+      const verdict = verdictFor(earnings, s.ready, hasCarousel, s.competitors, openField);
       $('verdict').dataset.v = verdict;
       $('verdict').textContent = { worth: 'Worth making', maybe: 'Maybe', skip: 'Skip it',
-        unknown: s.ready ? 'Not enough data' : 'Reading the page…', novideo: 'No video section' }[verdict];
-      const noEstimate = verdict === 'unknown' || verdict === 'novideo';
-      $('earnings').textContent = noEstimate ? '—' : `~$${Math.round(earnings!)}/mo`;
-      $('caption').textContent = verdict === 'novideo' ? 'This page has no video carousel to appear in.' : noEstimate ? '' : isCrowded(s.competitors) ? `Crowded: ${s.competitors} videos already compete.` : 'Rough estimate for one new video';
+        unknown: 'Reading the page…', novideo: 'No video section' }[verdict];
+      const noEstimate = verdict === 'unknown' || verdict === 'novideo' || earnings === null;
+      $('earnings').textContent = noEstimate ? '—' : `~$${Math.round(earnings)}/mo`;
+      const missing = [p.price === null ? 'a price' : '', units === null ? 'any sales signal' : ''].filter(Boolean).join(' or ');
+      $('caption').textContent =
+        verdict === 'novideo' ? 'This page has no Videos section to appear in.'
+        : verdict === 'unknown' ? ''
+        : isCrowded(s.competitors) ? `Crowded: ${s.competitors} videos already compete.`
+        : earnings === null ? `No dollar estimate: couldn't find ${missing}.`
+        : openField ? (verdict === 'skip' ? 'No videos yet, but sales look too low.' : "No videos yet: yours would be the first.")
+        : 'Rough estimate for one new video';
       $('sTotal').textContent = String(s.total);
       // "5+" while Amazon says more videos exist than we have identified.
       const more = s.unseen > 0 ? '+' : '';

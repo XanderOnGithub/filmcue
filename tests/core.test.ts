@@ -2,8 +2,8 @@
 import { describe, expect, it } from 'vitest';
 import { summarize } from '../lib/counts';
 import { toTsv, type Row } from '../lib/export';
-import { asinFromUrl, hasVideoCarousel, mergeVideo, parseProduct, parseResponse, parseVideos } from '../lib/parser';
-import { commissionPerSale, detectCategory, isCrowded, estimateEarnings, estimateUnits, verdictFor } from '../lib/scoring';
+import { asinFromUrl, hasEmptyVideoSection, hasVideoCarousel, mergeVideo, parseProduct, parseResponse, parseVideos } from '../lib/parser';
+import { commissionPerSale, detectCategory, isCrowded, OPEN_FIELD, estimateEarnings, estimateUnits, verdictFor } from '../lib/scoring';
 
 const id = (n: string) => `amzn1.vse.video.${n}`;
 const doc = (html: string) => new DOMParser().parseFromString(html, 'text/html');
@@ -186,5 +186,39 @@ describe('crowded listings', () => {
     expect(verdictFor(478, true, true, 5)).toBe('worth');
     expect(isCrowded(7)).toBe(false);
     expect(isCrowded(8)).toBe(true);
+  });
+});
+
+// Trimmed from amazon.com/dp/B0HN7K5QDW (Pulsar Xlite mouse), 2026-12-17: a Videos section with no videos.
+const emptySection = `<div id="va-related-videos-widget_feature_div"><div class="a-cardui vse-vw-dp" data-elementid="vse-vw-dp-empty-widget-container">
+  <div data-elementid="vse-vw-dp-empty-view" class="a-section a-spacing-small"><h2 data-elementid="vse-cards-vw-dp-widget-title">Videos</h2>
+  <span data-elementid="vse-vw-dp-empty-view-message" class="a-size-base">Help others learn more about this product by uploading a video!</span>
+  <a href="https://www.amazon.com/creatorhub/video/upload?productASIN=B0HN7K5QDW" data-elementid="vse-video-upload-link">Upload your video</a></div></div></div>`;
+
+describe('empty Videos section', () => {
+  it('is detected, and is not the same as having no section', () => {
+    expect(hasEmptyVideoSection(doc(emptySection))).toBe(true);
+    expect(hasEmptyVideoSection(doc('<div id="vse-placeholder-related-videos"></div>'))).toBe(false);
+    expect(hasEmptyVideoSection(doc('<div id="vftphero-vse-related-videos"></div>'))).toBe(false);
+  });
+  it('is ready at once, with no competitors and the upper slot open', () => {
+    expect(summarize('B0HN7K5QDW', [], 0, false, true)).toMatchObject({ ready: true, competitors: 0, total: 0, placement: 'upper' });
+    expect(summarize('B0HN7K5QDW', [], null, false, false).ready).toBe(false);
+  });
+  it('lowers the dollar bar, because there is nobody to share with', () => {
+    expect(verdictFor(OPEN_FIELD.worth, true, true, 0, true)).toBe('worth');
+    expect(verdictFor(OPEN_FIELD.worth, true, true, 0, false)).toBe('maybe');
+    expect(verdictFor(OPEN_FIELD.maybe, true, true, 0, true)).toBe('maybe');
+    expect(verdictFor(1, true, true, 0, true)).toBe('skip');
+  });
+});
+
+describe('missing price or sales', () => {
+  it('still gives a call once the page is read, and only says unknown while loading', () => {
+    expect(verdictFor(null, true, true, 2)).toBe('maybe');
+    expect(verdictFor(null, true, true, 0, true)).toBe('maybe');
+    expect(verdictFor(null, true, true, 9)).toBe('skip');
+    expect(verdictFor(null, true, false)).toBe('novideo');
+    expect(verdictFor(null, false)).toBe('unknown');
   });
 });

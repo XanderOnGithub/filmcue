@@ -68,6 +68,12 @@ export const THRESHOLDS = { worth: 30, maybe: 10 };
  */
 export const CROWDED_AT = 8;
 
+/**
+ * Dollar cutoffs when the Videos section is empty. Nobody to share the carousel with, so the bar is lower than
+ * THRESHOLDS. Uncalibrated, set from the owner's call (2026-12-17) that an empty section is the best case.
+ */
+export const OPEN_FIELD = { worth: 10, maybe: 3 };
+
 export const isCrowded = (competitors: number) => competitors >= CROWDED_AT;
 
 /** Pays per sale: price times the onsite rate. */
@@ -75,11 +81,19 @@ export function commissionPerSale(price: number | null, category: Category): num
   return price === null ? null : Math.round(price * ONSITE_RATES[category] * 100) / 100;
 }
 
-/** `hasCarousel` false means the page has no related-videos section, so there is no slot to compete for. */
-export function verdictFor(earnings: number | null, ready: boolean, hasCarousel = true, competitors = 0): Verdict {
-  if (ready && !hasCarousel) return 'novideo';
-  if (!ready || earnings === null) return 'unknown';
+/**
+ * `hasCarousel` false means the page has no Videos section, so there is no slot to compete for.
+ * `openField` means the section exists with no videos. 'unknown' only means the page is still loading: with
+ * no price or sales signal the answer is 'maybe' (competition alone can still rule a listing out).
+ */
+export function verdictFor(
+  earnings: number | null, ready: boolean, hasCarousel = true, competitors = 0, openField = false,
+): Verdict {
+  if (!ready) return 'unknown';
+  if (!hasCarousel) return 'novideo';
   if (isCrowded(competitors)) return 'skip';
-  if (earnings >= THRESHOLDS.worth) return 'worth';
-  return earnings >= THRESHOLDS.maybe ? 'maybe' : 'skip';
+  if (earnings === null) return 'maybe';
+  const bar = openField ? OPEN_FIELD : THRESHOLDS;
+  if (earnings >= bar.worth) return 'worth';
+  return earnings >= bar.maybe ? 'maybe' : 'skip';
 }

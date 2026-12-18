@@ -78,6 +78,14 @@ function parseStateVideos(root: ParentNode): Video[] {
  * Whether the page has Amazon's related-videos carousel (or its lazy placeholder). Pages without it, such as
  * some brand and Amazon-device pages, have no slot an influencer video could appear in.
  */
+/**
+ * The Videos section exists but nobody has uploaded a video: Amazon shows "Help others learn more about this
+ * product by uploading a video!" and an Upload button. Real markup from B0HN7K5QDW, 2026-12-17.
+ */
+export function hasEmptyVideoSection(root: ParentNode): boolean {
+  return !!root.querySelector('[data-elementid="vse-vw-dp-empty-view"], [data-elementid="vse-vw-dp-empty-widget-container"]');
+}
+
 export function hasVideoCarousel(root: ParentNode): boolean {
   return !!root.querySelector('#vse-placeholder-related-videos, #vftphero-vse-related-videos, [data-aci-content-id][data-creator-type]');
 }

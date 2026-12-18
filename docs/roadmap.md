@@ -14,3 +14,4 @@ Deferred on purpose: request preloading/replay, shared database, order history s
 9. [x] Copy data export for calibration.
 10. [ ] Parse customer review videos (needs real markup from a product that has them).
 11. [x] Brand (vendor) video IDs, rating and reviews, commission per sale, upper-carousel count, "No video section" verdict.
+12. [x] Empty Videos section = open field; no more "Not enough data" once the page is read.

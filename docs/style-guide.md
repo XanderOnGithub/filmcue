@@ -45,7 +45,7 @@ Spacing rhythm: pill to number 16, number to caption 8, caption to counts 20.
 - Render inside the shadow root so Amazon's CSS can't leak in or out.
 - Keep the visible focus ring on every control.
 - Page data goes in with `textContent`, never `innerHTML`.
-- Missing values show `—`, or a short plain phrase for the headline ("Not enough data").
+- Missing values show `—`, or a short plain phrase for the headline ("No dollar estimate: couldn't find a price.").
 
 ## Brand
 

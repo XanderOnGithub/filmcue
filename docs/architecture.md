@@ -34,6 +34,12 @@ earnings = pool / (1 + competitors^0.9) * placementMultiplier
 - Video ID kinds: `amzn1.vse.video.*` (creator), `amzn1.ive.seller.video.*` (seller), `amzn1.ive.vendor.video.*` (brand, treated as seller).
 - Image block: inline script JSON with `"groupType":"IB_G1"` (seller) or `IB_G2` (influencer). Some videos appear only here.
 
+## Empty Videos section ("open field")
+Some products have the Videos section but no videos: Amazon prints "Help others learn more about this product by uploading a video!" with an Upload button (`[data-elementid="vse-vw-dp-empty-view"]`, real markup from B0HN7K5QDW, a test fixture). `hasEmptyVideoSection()` detects it. That is not the same as no section: the page is ready at once, competitors are 0, placement is `upper` (the first video takes the upper slot), and the dollar bar drops to `OPEN_FIELD` ($10 worth, $3 maybe, uncalibrated). Caption: "No videos yet: yours would be the first."
+
+## Missing price or sales
+`verdictFor` returns `unknown` only while the page is still loading ("Reading the page…"). Once read, a missing price or sales signal gives `maybe` with the caption "No dollar estimate: couldn't find a price / any sales signal." (a crowded listing is still `skip`). The saved row has blank `price` or `est_units`, which shows what was missing.
+
 ## Pages with no video section
 Some pages (checked: Beats Solo 4, a brand page; Amazon device pages such as Echo Spot, reported by the owner) have no related-videos carousel, so an influencer video has nowhere to appear. `hasVideoCarousel()` looks for `#vse-placeholder-related-videos`, `#vftphero-vse-related-videos` or carousel cards. When the page has settled and none exist, the verdict is `novideo` ("No video section") and no estimate is shown. The saved row still records `has_video_section = false`. If a normal product page shows this wrongly, save the page (Ctrl+S) and add it as a fixture.
 
