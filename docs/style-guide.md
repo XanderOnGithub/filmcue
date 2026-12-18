@@ -4,7 +4,7 @@ For anything FilmCue draws. The reference implementation is the card in `entrypo
 
 ## Principles
 - Quiet and dark, so it reads as separate from Amazon's page.
-- One headline number per surface. Everything else is supporting detail.
+- Verdict first, then one headline number. Breakdowns and settings go behind **Details**.
 - Label estimates and guesses as such.
 
 ## Tokens
@@ -18,6 +18,7 @@ Defined on `:host`. Use the variables; don't add raw colors, spacing or font siz
 | `--fc-text` | `#f3f4f6` | Primary text |
 | `--fc-text-muted` | `#a1a9b5` | Labels, captions, section titles |
 | `--fc-focus` | `#7cb7ff` | Focus ring only |
+| `--fc-worth` / `--fc-maybe` / `--fc-skip` | `#4ade80` / `#fbbf24` / `#f87171` | Verdict text only, always with words |
 | `--fc-space-1..4` | 4, 8, 12, 16px | All padding, gaps, margins |
 | `--fc-radius-s` / `-l` | 8 / 16px | Controls / cards |
 | `--fc-font-s` / `-m` / `-l` | 11 / 13 / 28px | Captions / body / headline number |

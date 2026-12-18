@@ -13,6 +13,10 @@ export interface Product {
   price: number | null;
   bsr: number | null;
   boughtPastMonth: number | null;
+  /** Amazon's own count of videos on the listing, when the page includes it. */
+  videoTotal: number | null;
+  /** Top-level Best Sellers Rank category, e.g. "Video Games". */
+  category: string | null;
 }
 
 const ID_PATTERN = /amzn1\.(?:vse|ive\.seller)\.video\.[A-Za-z0-9]+/g;
@@ -105,5 +109,13 @@ export function parseProduct(doc: Document, asin: string): Product {
   const details = doc.querySelector('#detailBulletsWrapper_feature_div, #prodDetails')?.textContent ?? '';
   const bsr = num(details.match(/Best Sellers Rank[\s\S]*?#([\d,]+)\s+in/i)?.[1]);
 
-  return { asin, price, bsr, boughtPastMonth };
+  const category = details.match(/Best Sellers Rank[\s\S]*?#[\d,]+\s+in\s+([^(#\n]+)/i)?.[1]?.trim() || null;
+
+  let videoTotal = num(doc.querySelector('#videoCount')?.textContent?.match(/([\d,]+)\s*VIDEOS?/i)?.[1]);
+  for (const script of doc.querySelectorAll('script')) {
+    const n = num(script.textContent?.match(/["']totalVideoCount["']\s*:\s*(\d+)/)?.[1]);
+    if (n !== null) videoTotal = Math.max(videoTotal ?? 0, n);
+  }
+
+  return { asin, price, bsr, boughtPastMonth, videoTotal, category };
 }

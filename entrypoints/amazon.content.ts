@@ -1,6 +1,6 @@
 import { summarize } from '@/lib/counts';
 import { asinFromUrl, parseProduct, parseResponse, parseVideos, type Video } from '@/lib/parser';
-import { estimateEarnings, estimateUnits, ONSITE_RATES, type Category } from '@/lib/scoring';
+import { detectCategory, estimateEarnings, estimateUnits, ONSITE_RATES, verdictFor, type Category } from '@/lib/scoring';
 import { remember } from '@/lib/storage';
 
 // Visual rules for this UI are in docs/style-guide.md. Raw values belong in the token block only.
@@ -9,6 +9,7 @@ const css = `
   all: initial;
   --fc-bg: #111418; --fc-surface: #1b2027; --fc-border: #303741;
   --fc-text: #f3f4f6; --fc-text-muted: #a1a9b5; --fc-focus: #7cb7ff;
+  --fc-worth: #4ade80; --fc-maybe: #fbbf24; --fc-skip: #f87171;
   --fc-space-1: 4px; --fc-space-2: 8px; --fc-space-3: 12px; --fc-space-4: 16px;
   --fc-radius-s: 8px; --fc-radius-l: 16px;
   --fc-font-s: 11px; --fc-font-m: 13px; --fc-font-l: 28px;
@@ -21,10 +22,18 @@ const css = `
 header { display: flex; justify-content: space-between; align-items: center; font-weight: 600; }
 button { width: 28px; height: 28px; background: var(--fc-surface); border: 1px solid var(--fc-border);
   border-radius: var(--fc-radius-s); color: inherit; cursor: pointer; font: inherit; }
-:is(button, select, input):focus-visible { outline: 2px solid var(--fc-focus); outline-offset: 1px; }
+:is(button, select, input, summary):focus-visible { outline: 2px solid var(--fc-focus); outline-offset: 1px; }
 .hero { font-size: var(--fc-font-l); line-height: 1.15; font-weight: 600; margin-top: var(--fc-space-2);
   font-variant-numeric: tabular-nums; }
 .caption { color: var(--fc-text-muted); font-size: var(--fc-font-s); }
+#verdict { margin-top: var(--fc-space-3); font-weight: 600; color: var(--fc-text-muted); }
+#verdict[data-v="worth"] { color: var(--fc-worth); }
+#verdict[data-v="maybe"] { color: var(--fc-maybe); }
+#verdict[data-v="skip"] { color: var(--fc-skip); }
+#verdict + .hero { margin-top: var(--fc-space-1); }
+.summary { margin-top: var(--fc-space-3); }
+details { border-top: 1px solid var(--fc-border); margin-top: var(--fc-space-3); padding-top: var(--fc-space-3); }
+summary { cursor: pointer; color: var(--fc-text-muted); }
 section { border-top: 1px solid var(--fc-border); margin-top: var(--fc-space-3); padding-top: var(--fc-space-3); }
 h2 { margin: 0 0 var(--fc-space-2); color: var(--fc-text-muted); font-size: var(--fc-font-s); font-weight: 600;
   letter-spacing: .06em; text-transform: uppercase; }
@@ -42,30 +51,36 @@ const html = `
 <div class="card" role="region" aria-label="FilmCue">
   <header><span>FilmCue</span><button id="toggle" type="button" aria-label="Collapse or expand">–</button></header>
   <div id="body">
+    <div id="verdict" role="status"></div>
     <div class="hero" id="earnings"></div>
     <div class="caption" id="caption"></div>
-    <section>
-      <h2>Influencer videos</h2>
-      <dl>
-        <dt>This variant</dt><dd id="exact"></dd>
-        <dt>Other variants</dt><dd id="sibling"></dd>
-        <dt>Variant unknown</dt><dd id="unknownVariant"></dd>
-      </dl>
-    </section>
-    <section>
-      <h2>Listing</h2>
-      <dl>
-        <dt>Seller videos</dt><dd id="seller"></dd>
-        <dt>Unclassified videos</dt><dd id="unclassified"></dd>
-        <dt>Placement</dt><dd id="placement"></dd>
-        <dt>Units / month (est.)</dt><dd id="units"></dd>
-      </dl>
-    </section>
-    <section>
-      <h2>Assumptions</h2>
-      <label>Category (onsite rate)<select id="category"></select></label>
-      <label>% of sales driven by video (a guess)<input id="share" type="number" min="0" max="100" step="1"></label>
-    </section>
+    <div class="summary" id="summary"></div>
+    <details>
+      <summary>Details</summary>
+      <section>
+        <h2>Influencer videos</h2>
+        <dl>
+          <dt>This variant</dt><dd id="exact"></dd>
+          <dt>Other variants</dt><dd id="sibling"></dd>
+          <dt>Variant unknown</dt><dd id="unknownVariant"></dd>
+        </dl>
+      </section>
+      <section>
+        <h2>Listing</h2>
+        <dl>
+          <dt>Seller videos</dt><dd id="seller"></dd>
+          <dt>Unclassified videos</dt><dd id="unclassified"></dd>
+          <dt>Not loaded yet</dt><dd id="unseen"></dd>
+          <dt>Placement</dt><dd id="placement"></dd>
+          <dt>Units / month (est.)</dt><dd id="units"></dd>
+        </dl>
+      </section>
+      <section>
+        <h2>Assumptions</h2>
+        <label>Category (onsite rate)<select id="category"></select></label>
+        <label>% of sales driven by video (a guess)<input id="share" type="number" min="0" max="100" step="1"></label>
+      </section>
+    </details>
   </div>
 </div>`;
 
@@ -82,7 +97,7 @@ export default defineContentScript({
     for (const name of Object.keys(ONSITE_RATES)) {
       category.add(new Option(`${name} (${+(ONSITE_RATES[name as Category] * 100).toFixed(2)}%)`, name));
     }
-    category.value = 'Other';
+    let categoryChosen = false;
     share.value = '10';
 
     let asin: string | null = null;
@@ -90,19 +105,26 @@ export default defineContentScript({
 
     const render = () => {
       if (!asin) return;
-      const s = summarize(asin, videos);
       const p = parseProduct(document, asin);
+      const s = summarize(asin, videos, p.videoTotal);
+      if (!categoryChosen) category.value = detectCategory(p.category);
       const units = estimateUnits(p.boughtPastMonth, p.bsr);
       const earnings = estimateEarnings({
         units, price: p.price, category: category.value as Category,
         conversionShare: Math.min(100, Math.max(0, Number(share.value) || 0)) / 100,
         competitors: s.competitors, placement: s.placement,
       });
-      $('caption').textContent = s.competitors === 0 && s.placement === 'none'
-        ? 'No influencer videos seen yet. Scroll to the videos section to finish counting.'
-        : 'Rough estimate per month, per new video';
-      $('earnings').textContent = earnings === null ? 'Not enough data' : `$${earnings.toFixed(2)}`;
-      for (const k of ['exact', 'unknownVariant', 'sibling', 'seller', 'unclassified'] as const) {
+      const verdict = verdictFor(earnings, s.ready);
+      $('verdict').dataset.v = verdict;
+      $('verdict').textContent = { worth: 'Worth making', maybe: 'Maybe', skip: 'Skip it',
+        unknown: s.ready ? 'Not enough data' : 'Scroll to the videos to check' }[verdict];
+      $('earnings').textContent = verdict === 'unknown' ? '—' : `~$${Math.round(earnings!)}/mo`;
+      $('caption').textContent = verdict === 'unknown' ? '' : 'Rough estimate for one new video';
+      $('summary').textContent = [
+        `${s.total} ${s.total === 1 ? 'video' : 'videos'}`,
+        ...(s.ready ? [`${s.influencer} influencer`, `${s.seller} seller`] : []),
+      ].join(' · ');
+      for (const k of ['exact', 'unknownVariant', 'sibling', 'seller', 'unclassified', 'unseen'] as const) {
         $(k).textContent = String(s[k]);
       }
       $('placement').textContent = { upper: 'Upper', bottom_only: 'Bottom', none: 'None' }[s.placement];
@@ -118,14 +140,14 @@ export default defineContentScript({
 
     const scan = () => {
       const current = asinFromUrl(location.href);
-      if (current !== asin) { asin = current; videos = []; }
+      if (current !== asin) { asin = current; videos = []; categoryChosen = false; }
       if (!asin) { host.remove(); return; }
       if (!host.isConnected) document.body.append(host);
       render();
       void add(asin, parseVideos(document));
     };
 
-    category.addEventListener('change', render);
+    category.addEventListener('change', () => { categoryChosen = true; render(); });
     share.addEventListener('input', render);
     $('toggle').addEventListener('click', () => {
       const body = $('body');

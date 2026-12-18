@@ -38,3 +38,32 @@ export function estimateEarnings(input: {
   const pool = input.units * input.price * input.conversionShare * ONSITE_RATES[input.category];
   return (pool / (1 + input.competitors ** 0.9)) * PLACEMENT[input.placement];
 }
+
+const CATEGORY_MATCHES: [RegExp, Category][] = [
+  [/luxury beauty/i, 'Luxury Beauty'],
+  [/video games|books|computers/i, 'PC / TV / Video Games / Books'],
+  [/toys|baby|grocery/i, 'Toys / Baby / Grocery'],
+  [/tools & home improvement|patio, lawn/i, 'Home Improvement / Lawn & Garden'],
+  [/home & kitchen|pet supplies/i, 'Home / Furniture / Pets'],
+  [/kitchen|sports|automotive/i, 'Kitchen / Sports / Automotive'],
+  [/health/i, 'Health & Personal Care'],
+  [/beauty|musical|industrial/i, 'Beauty / Musical / Industrial'],
+  [/clothing|shoes|headphones/i, 'Headphones / Apparel / Shoes'],
+  [/outdoors/i, 'Outdoors'],
+];
+
+/** Best guess from Amazon's Best Sellers Rank category. The user can override it. */
+export function detectCategory(name: string | null): Category {
+  return CATEGORY_MATCHES.find(([pattern]) => name && pattern.test(name))?.[1] ?? 'Other';
+}
+
+export type Verdict = 'worth' | 'maybe' | 'skip' | 'unknown';
+
+/** Monthly dollar cutoffs for the verdict. Starting values, not calibrated. */
+export const THRESHOLDS = { worth: 30, maybe: 10 };
+
+export function verdictFor(earnings: number | null, ready: boolean): Verdict {
+  if (!ready || earnings === null) return 'unknown';
+  if (earnings >= THRESHOLDS.worth) return 'worth';
+  return earnings >= THRESHOLDS.maybe ? 'maybe' : 'skip';
+}

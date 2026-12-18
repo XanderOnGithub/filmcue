@@ -2,7 +2,7 @@
 import { describe, expect, it } from 'vitest';
 import { summarize } from '../lib/counts';
 import { asinFromUrl, mergeVideo, parseProduct, parseResponse, parseVideos } from '../lib/parser';
-import { estimateEarnings, estimateUnits } from '../lib/scoring';
+import { detectCategory, estimateEarnings, estimateUnits, verdictFor } from '../lib/scoring';
 
 const id = (n: string) => `amzn1.vse.video.${n}`;
 const doc = (html: string) => new DOMParser().parseFromString(html, 'text/html');
@@ -55,7 +55,11 @@ describe('parser', () => {
       <div id="corePrice_feature_div"><span class="a-price"><span class="a-offscreen">$1,039.99</span></span></div>
       <div id="socialProofingAsinFaceout_feature_div">5K+ bought in past month</div>
       <div id="prodDetails">Best Sellers Rank #1,234 in Electronics</div>`), 'B0HJH8LN7P');
-    expect(p).toEqual({ asin: 'B0HJH8LN7P', price: 1039.99, bsr: 1234, boughtPastMonth: 5000 });
+    expect(p).toEqual({ asin: 'B0HJH8LN7P', price: 1039.99, bsr: 1234, boughtPastMonth: 5000, videoTotal: null, category: 'Electronics' });
+  });
+  it("reads Amazon's own video total", () => {
+    expect(parseProduct(doc(`<span id="videoCount">7 VIDEOS</span>`), 'A').videoTotal).toBe(7);
+    expect(parseProduct(doc(`<script>x = {'totalVideoCount': 12}</script>`), 'A').videoTotal).toBe(12);
   });
 });
 
@@ -63,6 +67,22 @@ describe('counts and scoring', () => {
   it('separates exact, sibling and unknown variants', () => {
     const mk = (i: string, sourceAsin: string | null) => ({ id: i, creatorType: 'Influencer' as const, sourceAsin, placement: 'none' as const });
     expect(summarize('A', [mk('1', 'A'), mk('2', 'B'), mk('3', null)])).toMatchObject({ competitors: 3, exact: 1, sibling: 1, unknownVariant: 1 });
+  });
+  it('counts videos Amazon reports but we have not seen as competition', () => {
+    const seen = [{ id: '1', creatorType: 'Influencer' as const, sourceAsin: null, placement: 'bottom_only' as const }];
+    expect(summarize('A', seen, 7)).toMatchObject({ total: 7, unseen: 6, competitors: 7, ready: true });
+    expect(summarize('A', [], 7).ready).toBe(false);
+  });
+  it('detects categories', () => {
+    expect(detectCategory('Video Games')).toBe('PC / TV / Video Games / Books');
+    expect(detectCategory('Home & Kitchen')).toBe('Home / Furniture / Pets');
+    expect(detectCategory(null)).toBe('Other');
+  });
+  it('gives a verdict', () => {
+    expect(verdictFor(45, true)).toBe('worth');
+    expect(verdictFor(20, true)).toBe('maybe');
+    expect(verdictFor(4, true)).toBe('skip');
+    expect(verdictFor(45, false)).toBe('unknown');
   });
   it('estimates units', () => {
     expect(estimateUnits(5000, null)).toBe(5750);
