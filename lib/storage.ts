@@ -1,4 +1,5 @@
 import { browser } from 'wxt/browser';
+import type { Row } from './export';
 import { mergeVideo, type Video } from './parser';
 
 const key = (asin: string) => `videos:${asin}`;
@@ -19,4 +20,29 @@ export function remember(asin: string, videos: Video[]): Promise<Video[]> {
   const next = queue.then(run, run);
   queue = next;
   return next;
+}
+
+const ROWS = 'rows';
+
+/** One saved summary row per product, for the Copy data export. Overwrites the previous row for the ASIN. */
+export async function saveRow(row: Row): Promise<void> {
+  const run = async () => {
+    const stored = ((await browser.storage.local.get(ROWS))[ROWS] ?? {}) as Record<string, Row>;
+    const { captured: _c, ...next } = row;
+    const { captured: _p, ...prev } = stored[row.asin] ?? ({} as Row);
+    if (JSON.stringify(next) === JSON.stringify(prev)) return;
+    await browser.storage.local.set({ [ROWS]: { ...stored, [row.asin]: row } });
+  };
+  const next = queue.then(run, run);
+  queue = next;
+  await next;
+}
+
+export async function loadRows(): Promise<Row[]> {
+  const stored = ((await browser.storage.local.get(ROWS))[ROWS] ?? {}) as Record<string, Row>;
+  return Object.values(stored).sort((a, b) => a.captured.localeCompare(b.captured));
+}
+
+export async function clearRows(): Promise<void> {
+  await browser.storage.local.remove(ROWS);
 }

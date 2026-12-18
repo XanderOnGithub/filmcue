@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { describe, expect, it } from 'vitest';
 import { summarize } from '../lib/counts';
+import { toTsv, type Row } from '../lib/export';
 import { asinFromUrl, mergeVideo, parseProduct, parseResponse, parseVideos } from '../lib/parser';
 import { detectCategory, estimateEarnings, estimateUnits, verdictFor } from '../lib/scoring';
 
@@ -71,7 +72,7 @@ describe('counts and scoring', () => {
   it('counts videos Amazon reports but we have not seen as competition', () => {
     const seen = [{ id: '1', creatorType: 'Influencer' as const, sourceAsin: null, placement: 'bottom_only' as const }];
     expect(summarize('A', seen, 7)).toMatchObject({ total: 7, unseen: 6, competitors: 7, ready: true });
-    expect(summarize('A', [], 7).ready).toBe(false);
+    expect(summarize('A', [], 7)).toMatchObject({ total: 7, unseen: 7, competitors: 7, ready: true });
   });
   it('detects categories', () => {
     expect(detectCategory('Video Games')).toBe('PC / TV / Video Games / Books');
@@ -94,5 +95,54 @@ describe('counts and scoring', () => {
     expect(estimateEarnings({ ...base, competitors: 0 })).toBeCloseTo(50);
     expect(estimateEarnings({ ...base, competitors: 1 })).toBeCloseTo(25);
     expect(estimateEarnings({ ...base, price: null, competitors: 0 })).toBeNull();
+  });
+});
+
+// Trimmed from the "videoDataList" state block on amazon.com/dp/B0HJH8LN7P, 2026-12-17 (URLs removed).
+const stateBlock = JSON.stringify({ pageContext: {}, videoDataList: [
+  { contentId: '0430872f51ca4deeb8c4f5739cda571d', metadata: {
+    formattedDuration: '0:22', relatedProductsAsins: 'B0HJHGP3CB', videoAge: 'Dec 1, 2026', creatorType: 'Influencer',
+    publicName: 'Angie arias', aciContentId: 'amzn1.vse.video.0430872f51ca4deeb8c4f5739cda571d' } },
+  { contentId: '0b7e0552982046c8bca3cad4c9e0d5d9', metadata: {
+    relatedProductsAsins: 'B0HJH8LN7P,B0HJHL2ZGG', videoAge: 'Dec 9, 2026', creatorType: 'Seller', publicName: 'Krysenix Store',
+    aciContentId: 'amzn1.ive.seller.video.0b7e0552982046c8bca3cad4c9e0d5d9' } },
+] });
+
+describe('embedded video data', () => {
+  it('reads creator type, name, date and tagged products without any scrolling', () => {
+    const v = parseVideos(doc(`<script type="a-state">${stateBlock}</script>`));
+    expect(v).toEqual([
+      { id: id('0430872f51ca4deeb8c4f5739cda571d'), creatorType: 'Influencer', sourceAsin: null, placement: 'none',
+        creator: 'Angie arias', age: 'Dec 1, 2026', tagged: ['B0HJHGP3CB'], seconds: 22 },
+      { id: 'amzn1.ive.seller.video.0b7e0552982046c8bca3cad4c9e0d5d9', creatorType: 'Seller', sourceAsin: null, placement: 'none',
+        creator: 'Krysenix Store', age: 'Dec 9, 2026', tagged: ['B0HJH8LN7P', 'B0HJHL2ZGG'] },
+    ]);
+  });
+  it('ignores malformed state blocks', () => {
+    expect(parseVideos(doc('<script>{"videoDataList": [</script>'))).toEqual([]);
+  });
+  it('counts a video tagged to this ASIN as this-variant, others as sibling', () => {
+    const vids = parseVideos(doc(`<script>${stateBlock.replace('"Seller"', '"Influencer"')}</script>`));
+    const s = summarize('B0HJH8LN7P', vids, 2);
+    expect([s.influencer, s.exact, s.sibling, s.creators, s.newest]).toEqual([2, 1, 1, 2, 'Dec 9, 2026']);
+  });
+  it('is ready once the page has settled, even with no videos found', () => {
+    expect(summarize('B0HJH8LN7P', [], null, false).ready).toBe(false);
+    expect(summarize('B0HJH8LN7P', [], null, true).ready).toBe(true);
+    expect(summarize('B0HJH8LN7P', [], 3, false).ready).toBe(true);
+  });
+});
+
+describe('export', () => {
+  it('writes a header, one tab-separated row per product and blank columns for hand notes', () => {
+    const row: Row = { asin: 'B0HJH8LN7P', title: 'Gaming\tHeadset\nPro', category: 'Video Games', price: 39.99, bsr: 78,
+      bought: 5000, units: 5750, videos: 7, influencer: 5, seller: 2, exact: 0, sibling: 5, notLoaded: 0, creators: 5,
+      newest: 'Dec 9, 2026', placement: 'bottom_only', earnings: 20.1, verdict: 'maybe', captured: '2026-12-17' };
+    const [head, line] = toTsv([row]).split('\n');
+    expect(head!.split('\t').slice(-2)).toEqual(['your_call', 'notes']);
+    const cols = line!.split('\t');
+    expect(cols).toHaveLength(head!.split('\t').length);
+    expect(cols[1]).toBe('Gaming Headset Pro');
+    expect(cols.slice(-2)).toEqual(['', '']);
   });
 });

@@ -23,7 +23,7 @@ A Chrome MV3 extension (WXT + TypeScript) that counts videos on an Amazon produc
 | Permissions, manifest | `wxt.config.ts` |
 
 ## Rules
-1. **Never make requests to Amazon.** The sniffer only reads responses the page already requested. No preloading, crawling or replaying requests.
+1. **Never make requests to Amazon.** The sniffer only reads responses the page already requested. No preloading, crawling or replaying requests. Scrolling the page's own video placeholder into view (`peek()`) is allowed because the page makes that request itself.
 2. **Data stays in `chrome.storage.local`.** No uploading or sharing scraped data.
 3. **Don't add permissions or host matches** without asking the owner.
 4. **Use onsite commission rates**, not standard Associates rates. See `docs/amazon-research.md`.

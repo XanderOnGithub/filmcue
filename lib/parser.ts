@@ -6,6 +6,13 @@ export interface Video {
   creatorType: CreatorType;
   sourceAsin: string | null;
   placement: Placement;
+  /** Creator display name, when the page's video data includes it. */
+  creator?: string;
+  /** Upload date as Amazon prints it, e.g. "Dec 1, 2026". */
+  age?: string;
+  /** ASINs the video is tagged to. */
+  tagged?: string[];
+  seconds?: number;
 }
 
 export interface Product {
@@ -22,6 +29,47 @@ export interface Product {
 const ID_PATTERN = /amzn1\.(?:vse|ive\.seller)\.video\.[A-Za-z0-9]+/g;
 const IMAGE_BLOCK = /"groupType"\s*:\s*"IB_G([12])"\s*,\s*"aciContentId"\s*:\s*"(amzn1\.(?:vse|ive\.seller)\.video\.[A-Za-z0-9]+)"/g;
 const UPPER = '[id*="vse-ib-rvs"], [class*="vse-ib-rvs"], [id*="IB_G2"], [class*="IB_G2"], [data-placement*="IB_G2"]';
+
+/**
+ * Amazon ships per-video data (creator type, name, date, tagged products) in a JSON state block
+ * ("videoDataList"), so most videos are known without scrolling to the carousel.
+ */
+function parseStateVideos(root: ParentNode): Video[] {
+  const out: Video[] = [];
+  const walk = (node: unknown): void => {
+    if (Array.isArray(node)) return node.forEach(walk);
+    if (!node || typeof node !== 'object') return;
+    for (const [k, v] of Object.entries(node)) {
+      if (k === 'videoDataList' && Array.isArray(v)) v.forEach((item) => { const x = fromItem(item); if (x) out.push(x); });
+      else walk(v);
+    }
+  };
+  const fromItem = (item: any): Video | null => {
+    const m = item?.metadata;
+    const id = String(m?.aciContentId ?? (item?.contentId ? `amzn1.vse.video.${item.contentId}` : '')).match(ID_PATTERN)?.[0];
+    if (!id) return null;
+    const type = String(m?.creatorType ?? '').toLowerCase();
+    const tagged = String(m?.relatedProductsAsins ?? '').split(',').map((a) => a.trim().toUpperCase()).filter((a) => /^[A-Z0-9]{10}$/.test(a));
+    const dur = String(m?.formattedDuration ?? '').match(/^(\d+):(\d{2})$/);
+    const v: Video = {
+      id, placement: 'none',
+      creatorType: type === 'influencer' ? 'Influencer' : type === 'seller' ? 'Seller' : 'Unknown',
+      sourceAsin: null,
+    };
+    const name = String(m?.publicName ?? m?.vendorName ?? '').trim();
+    if (name) v.creator = name.slice(0, 80);
+    if (typeof m?.videoAge === 'string' && m.videoAge) v.age = m.videoAge.slice(0, 40);
+    if (tagged.length) v.tagged = tagged;
+    if (dur) v.seconds = Number(dur[1]) * 60 + Number(dur[2]);
+    return v;
+  };
+  for (const script of root.querySelectorAll('script')) {
+    const text = script.textContent ?? '';
+    if (!text.includes('videoDataList')) continue;
+    try { walk(JSON.parse(text)); } catch { /* not plain JSON; the regex paths below still apply */ }
+  }
+  return out;
+}
 
 export function asinFromUrl(url: string): string | null {
   return url.match(/\/(?:dp|gp\/product|gp\/aw\/d)\/([A-Z0-9]{10})(?:[/?#]|$)/i)?.[1]?.toUpperCase() ?? null;
@@ -65,6 +113,7 @@ export function parseVideos(root: ParentNode): Video[] {
       });
     }
   }
+  for (const v of parseStateVideos(root)) add(v);
   return [...found.values()];
 }
 
@@ -82,12 +131,17 @@ const rank: Record<Placement, number> = { none: 0, bottom_only: 1, upper: 2 };
 
 /** New information wins; missing information never overwrites known values. */
 export function mergeVideo(a: Video, b: Video): Video {
-  return {
+  const merged: Video = {
     id: a.id,
     creatorType: b.creatorType !== 'Unknown' ? b.creatorType : a.creatorType,
     sourceAsin: b.sourceAsin ?? a.sourceAsin,
     placement: rank[b.placement] > rank[a.placement] ? b.placement : a.placement,
   };
+  for (const k of ['creator', 'age', 'tagged', 'seconds'] as const) {
+    const val = b[k] ?? a[k];
+    if (val !== undefined) (merged as unknown as Record<string, unknown>)[k] = val;
+  }
+  return merged;
 }
 
 const num = (s: string | undefined | null) => {

@@ -1,9 +1,10 @@
 import type { Placement, Video } from './parser';
 
-export function summarize(asin: string, videos: Video[], amazonTotal: number | null = null) {
+export function summarize(asin: string, videos: Video[], amazonTotal: number | null = null, settled = false) {
   const influencer = videos.filter((v) => v.creatorType === 'Influencer');
-  const exact = influencer.filter((v) => v.sourceAsin === asin).length;
-  const unknownVariant = influencer.filter((v) => !v.sourceAsin).length;
+  const isExact = (v: Video) => v.sourceAsin === asin || !!v.tagged?.includes(asin);
+  const exact = influencer.filter(isExact).length;
+  const unknownVariant = influencer.filter((v) => !v.sourceAsin && !v.tagged?.length).length;
   const placement: Placement = videos.some((v) => v.placement === 'upper')
     ? 'upper'
     : videos.some((v) => v.placement === 'bottom_only') ? 'bottom_only' : 'none';
@@ -16,8 +17,10 @@ export function summarize(asin: string, videos: Video[], amazonTotal: number | n
     influencer: influencer.length,
     // Every influencer video competes for viewers, whichever variant it pays on.
     competitors: influencer.length + unclassified + unseen,
-    // The carousel lazy-loads; until something from it arrives, any verdict would be premature.
-    ready: influencer.length > 0 || placement !== 'none',
+    // Ready once the page has told us something about its videos, or has had time to (settled).
+    ready: settled || amazonTotal !== null || videos.length > 0,
+    creators: new Set(videos.map((v) => v.creator).filter(Boolean)).size,
+    newest: newestAge(videos),
     exact,
     unknownVariant,
     sibling: influencer.length - exact - unknownVariant,
@@ -25,4 +28,16 @@ export function summarize(asin: string, videos: Video[], amazonTotal: number | n
     unclassified,
     placement,
   };
+}
+
+const time = (age: string) => { const t = Date.parse(age); return Number.isNaN(t) ? null : t; };
+
+/** Most recent upload date among the videos, as Amazon prints it, or null. */
+export function newestAge(videos: Video[]): string | null {
+  let best: { age: string; t: number } | null = null;
+  for (const v of videos) {
+    const t = v.age ? time(v.age) : null;
+    if (v.age && t !== null && (!best || t > best.t)) best = { age: v.age, t };
+  }
+  return best?.age ?? null;
 }

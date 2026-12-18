@@ -1,7 +1,8 @@
 import { summarize } from '@/lib/counts';
 import { asinFromUrl, parseProduct, parseResponse, parseVideos, type Video } from '@/lib/parser';
 import { detectCategory, estimateEarnings, estimateUnits, ONSITE_RATES, verdictFor, type Category } from '@/lib/scoring';
-import { remember } from '@/lib/storage';
+import { toTsv, type Row } from '@/lib/export';
+import { clearRows, loadRows, remember, saveRow } from '@/lib/storage';
 
 // Visual rules for this UI are in docs/style-guide.md. Raw values belong in the token block only.
 const css = `
@@ -35,6 +36,9 @@ header { display: flex; justify-content: space-between; align-items: center; fon
 #close { width: 28px; height: 28px; margin-right: calc(-1 * var(--fc-space-2)); padding: 0; background: none; border: 0;
   color: var(--fc-text-muted); cursor: pointer; display: flex; align-items: center; justify-content: center; }
 #close:hover { color: var(--fc-text); }
+.btn { width: auto; height: 32px; padding: 0 var(--fc-space-3); background: var(--fc-surface); color: var(--fc-text);
+  border: 1px solid var(--fc-border); border-radius: var(--fc-radius-s); cursor: pointer; font: 600 var(--fc-font-m) 'Inter', system-ui, sans-serif; }
+.row { display: flex; gap: var(--fc-space-2); margin-top: var(--fc-space-2); }
 :is(button, select, input, summary):focus-visible { outline: 2px solid var(--fc-focus); outline-offset: 1px; border-radius: var(--fc-radius-s); }
 #verdict { display: inline-block; margin-top: var(--fc-space-4); padding: var(--fc-space-1) var(--fc-space-3);
   border-radius: var(--fc-radius-pill); font-size: var(--fc-font-pill); line-height: 1.4; font-weight: 600;
@@ -102,6 +106,11 @@ const html = `
       <label>Category (onsite rate)<select id="category"></select></label>
       <label>% of sales driven by video (a guess)<input id="share" type="number" min="0" max="100" step="1"></label>
     </section>
+    <section>
+      <h2>Test data</h2>
+      <div class="caption" id="saved" style="margin-top: 0"></div>
+      <div class="row"><button class="btn" id="copy" type="button">Copy all</button><button class="btn" id="clear" type="button">Clear</button></div>
+    </section>
   </details>
 </div>`;
 
@@ -122,13 +131,15 @@ export default defineContentScript({
     share.value = '10';
 
     let asin: string | null = null;
+    let since = Date.now(); // when this product was first seen
     let dismissed: string | null = null; // ASIN whose card the user closed
     let videos: Video[] = [];
 
     const render = () => {
       if (!asin) return;
       const p = parseProduct(document, asin);
-      const s = summarize(asin, videos, p.videoTotal);
+      const settled = document.readyState === 'complete' && Date.now() - since > 1500;
+      const s = summarize(asin, videos, p.videoTotal, settled);
       if (!categoryChosen) category.value = detectCategory(p.category);
       const units = estimateUnits(p.boughtPastMonth, p.bsr);
       const earnings = estimateEarnings({
@@ -139,17 +150,35 @@ export default defineContentScript({
       const verdict = verdictFor(earnings, s.ready);
       $('verdict').dataset.v = verdict;
       $('verdict').textContent = { worth: 'Worth making', maybe: 'Maybe', skip: 'Skip it',
-        unknown: s.ready ? 'Not enough data' : 'Scroll to the videos to check' }[verdict];
+        unknown: s.ready ? 'Not enough data' : 'Reading the page…' }[verdict];
       $('earnings').textContent = verdict === 'unknown' ? '—' : `~$${Math.round(earnings!)}/mo`;
       $('caption').textContent = verdict === 'unknown' ? '' : 'Rough estimate for one new video';
       $('sTotal').textContent = String(s.total);
-      $('sInfluencer').textContent = s.ready ? String(s.influencer) : '—';
-      $('sSeller').textContent = s.ready ? String(s.seller) : '—';
+      // "5+" while Amazon says more videos exist than we have identified.
+      const more = s.unseen > 0 ? '+' : '';
+      $('sInfluencer').textContent = s.ready ? `${s.influencer}${more}` : '—';
+      $('sSeller').textContent = s.ready ? `${s.seller}${more}` : '—';
       for (const k of ['exact', 'unknownVariant', 'sibling', 'seller', 'unclassified', 'unseen'] as const) {
         $(k).textContent = String(s[k]);
       }
       $('placement').textContent = { upper: 'Upper', bottom_only: 'Bottom', none: 'None' }[s.placement];
       $('units').textContent = units === null ? '—' : units.toLocaleString('en-US');
+      if (s.ready && verdict !== 'unknown') {
+        const row: Row = {
+          asin, title: (document.getElementById('productTitle')?.textContent ?? '').trim().slice(0, 80),
+          category: category.value, price: p.price, bsr: p.bsr, bought: p.boughtPastMonth, units,
+          videos: s.total, influencer: s.influencer, seller: s.seller, exact: s.exact, sibling: s.sibling,
+          notLoaded: s.unseen, creators: s.creators, newest: s.newest ?? '', placement: s.placement,
+          earnings: earnings === null ? null : Math.round(earnings * 100) / 100, verdict,
+          captured: new Date().toLocaleDateString('en-CA'),
+        };
+        void saveRow(row).then(refreshSaved);
+      }
+    };
+
+    const refreshSaved = async () => {
+      const n = (await loadRows()).length;
+      $('saved').textContent = `${n} ${n === 1 ? 'product' : 'products'} saved on this computer`;
     };
 
     const add = async (target: string, found: Video[]) => {
@@ -159,11 +188,34 @@ export default defineContentScript({
       render();
     };
 
+    // Amazon loads the video carousel only when its placeholder scrolls into view. Briefly bring it into
+    // view so the page loads it itself (we make no requests), then put the scroll position back.
+    let peeked: string | null = null;
+    const peek = async () => {
+      if (!asin || peeked === asin) return;
+      const placeholder = document.querySelector('#vse-placeholder-related-videos');
+      if (!placeholder || document.querySelector('[data-aci-content-id]')) return;
+      const target = asin;
+      peeked = target;
+      const { scrollX: x, scrollY: y } = window;
+      placeholder.scrollIntoView({ block: 'center', behavior: 'instant' });
+      await new Promise<void>((done) => {
+        const timeout = setTimeout(done, 2500);
+        const watch = new MutationObserver(() => {
+          if (!document.querySelector('[data-aci-content-id]')) return;
+          clearTimeout(timeout); watch.disconnect(); setTimeout(done, 200);
+        });
+        watch.observe(document.body, { childList: true, subtree: true });
+      });
+      if (!ctx.isInvalid && asin === target) window.scrollTo(x, y);
+    };
+
     const scan = () => {
       const current = asinFromUrl(location.href);
-      if (current !== asin) { asin = current; videos = []; categoryChosen = false; dismissed = null; }
+      if (current !== asin) { asin = current; videos = []; categoryChosen = false; dismissed = null; since = Date.now(); ctx.setTimeout(render, 1600); }
       if (!asin) { host.remove(); return; }
       void add(asin, parseVideos(document)); // keep collecting even if the card is closed
+      void peek();
       if (asin === dismissed) return;
       if (!host.isConnected) document.body.append(host);
       render();
@@ -171,6 +223,23 @@ export default defineContentScript({
 
     category.addEventListener('change', () => { categoryChosen = true; render(); });
     share.addEventListener('input', render);
+    const copyText = async (text: string) => {
+      try { await navigator.clipboard.writeText(text); return true; } catch { /* fall through to the legacy path */ }
+      const ta = document.createElement('textarea');
+      ta.value = text; ta.style.position = 'fixed'; ta.style.opacity = '0';
+      document.body.append(ta); ta.select();
+      const ok = document.execCommand('copy');
+      ta.remove();
+      return ok;
+    };
+    $('copy').addEventListener('click', async () => {
+      const rows = await loadRows();
+      const ok = rows.length > 0 && await copyText(toTsv(rows));
+      $('saved').textContent = ok ? `Copied ${rows.length} ${rows.length === 1 ? 'row' : 'rows'}. Paste into a spreadsheet.` : 'Nothing to copy yet';
+    });
+    $('clear').addEventListener('click', async () => { await clearRows(); await refreshSaved(); });
+    void refreshSaved();
+
     $('close').addEventListener('click', () => { dismissed = asin; host.remove(); });
 
     window.addEventListener('message', (e) => {
