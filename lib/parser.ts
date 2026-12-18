@@ -24,10 +24,13 @@ export interface Product {
   videoTotal: number | null;
   /** Top-level Best Sellers Rank category, e.g. "Video Games". */
   category: string | null;
+  /** Average star rating, 0 to 5. */
+  rating: number | null;
+  reviews: number | null;
 }
 
-const ID_PATTERN = /amzn1\.(?:vse|ive\.seller)\.video\.[A-Za-z0-9]+/g;
-const IMAGE_BLOCK = /"groupType"\s*:\s*"IB_G([12])"\s*,\s*"aciContentId"\s*:\s*"(amzn1\.(?:vse|ive\.seller)\.video\.[A-Za-z0-9]+)"/g;
+const ID_PATTERN = /amzn1\.(?:vse|ive\.(?:seller|vendor))\.video\.[A-Za-z0-9]+/g;
+const IMAGE_BLOCK = /"groupType"\s*:\s*"IB_G([12])"\s*,\s*"aciContentId"\s*:\s*"(amzn1\.(?:vse|ive\.(?:seller|vendor))\.video\.[A-Za-z0-9]+)"/g;
 const UPPER = '[id*="vse-ib-rvs"], [class*="vse-ib-rvs"], [id*="IB_G2"], [class*="IB_G2"], [data-placement*="IB_G2"]';
 
 /**
@@ -69,6 +72,14 @@ function parseStateVideos(root: ParentNode): Video[] {
     try { walk(JSON.parse(text)); } catch { /* not plain JSON; the regex paths below still apply */ }
   }
   return out;
+}
+
+/**
+ * Whether the page has Amazon's related-videos carousel (or its lazy placeholder). Pages without it, such as
+ * some brand and Amazon-device pages, have no slot an influencer video could appear in.
+ */
+export function hasVideoCarousel(root: ParentNode): boolean {
+  return !!root.querySelector('#vse-placeholder-related-videos, #vftphero-vse-related-videos, [data-aci-content-id][data-creator-type]');
 }
 
 export function asinFromUrl(url: string): string | null {
@@ -171,5 +182,8 @@ export function parseProduct(doc: Document, asin: string): Product {
     if (n !== null) videoTotal = Math.max(videoTotal ?? 0, n);
   }
 
-  return { asin, price, bsr, boughtPastMonth, videoTotal, category };
+  const rating = num(doc.querySelector('#acrPopover')?.getAttribute('title')?.match(/([\d.]+)\s+out of 5/i)?.[1]);
+  const reviews = num(doc.querySelector('#acrCustomerReviewText')?.textContent?.match(/([\d,]+)/)?.[1]);
+
+  return { asin, price, bsr, boughtPastMonth, videoTotal, category, rating, reviews };
 }

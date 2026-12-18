@@ -17,6 +17,11 @@ export interface Row {
   creators: number;
   newest: string;
   placement: string;
+  upperInfluencer: number;
+  hasVideoSection: boolean;
+  rating: number | null;
+  reviews: number | null;
+  commissionPerSale: number | null;
   earnings: number | null;
   verdict: string;
   captured: string;
@@ -28,7 +33,9 @@ export const COLUMNS: { key: keyof Row; header: string }[] = [
   { key: 'units', header: 'est_units' }, { key: 'videos', header: 'videos' }, { key: 'influencer', header: 'influencer' },
   { key: 'seller', header: 'seller' }, { key: 'exact', header: 'this_variant' }, { key: 'sibling', header: 'other_variants' },
   { key: 'notLoaded', header: 'not_loaded' }, { key: 'creators', header: 'creators' }, { key: 'newest', header: 'newest_video' },
-  { key: 'placement', header: 'placement' }, { key: 'earnings', header: 'est_monthly_usd' }, { key: 'verdict', header: 'verdict' },
+  { key: 'placement', header: 'placement' }, { key: 'upperInfluencer', header: 'upper_influencer' },
+  { key: 'hasVideoSection', header: 'has_video_section' }, { key: 'rating', header: 'rating' }, { key: 'reviews', header: 'reviews' },
+  { key: 'commissionPerSale', header: 'commission_per_sale' }, { key: 'earnings', header: 'est_monthly_usd' }, { key: 'verdict', header: 'verdict' },
   { key: 'captured', header: 'captured' },
 ];
 

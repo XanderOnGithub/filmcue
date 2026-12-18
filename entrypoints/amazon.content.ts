@@ -1,8 +1,8 @@
 import { summarize } from '@/lib/counts';
-import { asinFromUrl, parseProduct, parseResponse, parseVideos, type Video } from '@/lib/parser';
-import { detectCategory, estimateEarnings, estimateUnits, ONSITE_RATES, verdictFor, type Category } from '@/lib/scoring';
+import { asinFromUrl, hasVideoCarousel, parseProduct, parseResponse, parseVideos, type Video } from '@/lib/parser';
+import { commissionPerSale, detectCategory, estimateEarnings, estimateUnits, ONSITE_RATES, verdictFor, type Category } from '@/lib/scoring';
 import { toTsv, type Row } from '@/lib/export';
-import { clearRows, loadRows, remember, saveRow } from '@/lib/storage';
+import { clearRows, loadRows, loadShare, remember, saveRow, saveShare } from '@/lib/storage';
 
 // Visual rules for this UI are in docs/style-guide.md. Raw values belong in the token block only.
 const css = `
@@ -97,8 +97,11 @@ const html = `
         <dt>Seller videos</dt><dd id="seller"></dd>
         <dt>Unclassified videos</dt><dd id="unclassified"></dd>
         <dt>Not loaded yet</dt><dd id="unseen"></dd>
+        <dt>Upper carousel (of 5)</dt><dd id="upper"></dd>
         <dt>Placement</dt><dd id="placement"></dd>
+        <dt>Rating</dt><dd id="rating"></dd>
         <dt>Units / month (est.)</dt><dd id="units"></dd>
+        <dt>Commission / sale</dt><dd id="commission"></dd>
       </dl>
     </section>
     <section>
@@ -129,6 +132,7 @@ export default defineContentScript({
     }
     let categoryChosen = false;
     share.value = '10';
+    void loadShare().then((v) => { if (v !== null) { share.value = String(v); render(); } });
 
     let asin: string | null = null;
     let since = Date.now(); // when this product was first seen
@@ -147,12 +151,14 @@ export default defineContentScript({
         conversionShare: Math.min(100, Math.max(0, Number(share.value) || 0)) / 100,
         competitors: s.competitors, placement: s.placement,
       });
-      const verdict = verdictFor(earnings, s.ready);
+      const hasCarousel = hasVideoCarousel(document) || videos.some((v) => v.creator !== undefined);
+      const verdict = verdictFor(earnings, s.ready, hasCarousel);
       $('verdict').dataset.v = verdict;
       $('verdict').textContent = { worth: 'Worth making', maybe: 'Maybe', skip: 'Skip it',
-        unknown: s.ready ? 'Not enough data' : 'Reading the page…' }[verdict];
-      $('earnings').textContent = verdict === 'unknown' ? '—' : `~$${Math.round(earnings!)}/mo`;
-      $('caption').textContent = verdict === 'unknown' ? '' : 'Rough estimate for one new video';
+        unknown: s.ready ? 'Not enough data' : 'Reading the page…', novideo: 'No video section' }[verdict];
+      const noEstimate = verdict === 'unknown' || verdict === 'novideo';
+      $('earnings').textContent = noEstimate ? '—' : `~$${Math.round(earnings!)}/mo`;
+      $('caption').textContent = verdict === 'novideo' ? 'This page has no video carousel to appear in.' : noEstimate ? '' : 'Rough estimate for one new video';
       $('sTotal').textContent = String(s.total);
       // "5+" while Amazon says more videos exist than we have identified.
       const more = s.unseen > 0 ? '+' : '';
@@ -163,12 +169,17 @@ export default defineContentScript({
       }
       $('placement').textContent = { upper: 'Upper', bottom_only: 'Bottom', none: 'None' }[s.placement];
       $('units').textContent = units === null ? '—' : units.toLocaleString('en-US');
+      $('upper').textContent = String(s.upperInfluencer);
+      $('rating').textContent = p.rating === null ? '—' : `${p.rating}${p.reviews === null ? '' : ` (${p.reviews.toLocaleString('en-US')})`}`;
+      const perSale = commissionPerSale(p.price, category.value as Category);
+      $('commission').textContent = perSale === null ? '—' : `$${perSale.toFixed(2)}`;
       if (s.ready && verdict !== 'unknown') {
         const row: Row = {
           asin, title: (document.getElementById('productTitle')?.textContent ?? '').trim().slice(0, 80),
           category: category.value, price: p.price, bsr: p.bsr, bought: p.boughtPastMonth, units,
           videos: s.total, influencer: s.influencer, seller: s.seller, exact: s.exact, sibling: s.sibling,
-          notLoaded: s.unseen, creators: s.creators, newest: s.newest ?? '', placement: s.placement,
+          notLoaded: s.unseen, creators: s.creators, newest: s.newest ?? '', placement: s.placement, upperInfluencer: s.upperInfluencer, hasVideoSection: hasCarousel,
+          rating: p.rating, reviews: p.reviews, commissionPerSale: perSale,
           earnings: earnings === null ? null : Math.round(earnings * 100) / 100, verdict,
           captured: new Date().toLocaleDateString('en-CA'),
         };
@@ -222,7 +233,11 @@ export default defineContentScript({
     };
 
     category.addEventListener('change', () => { categoryChosen = true; render(); });
-    share.addEventListener('input', render);
+    share.addEventListener('input', () => {
+      render();
+      const n = Number(share.value);
+      if (share.value !== '' && Number.isFinite(n) && n >= 0 && n <= 100) void saveShare(n);
+    });
     const copyText = async (text: string) => {
       try { await navigator.clipboard.writeText(text); return true; } catch { /* fall through to the legacy path */ }
       const ta = document.createElement('textarea');

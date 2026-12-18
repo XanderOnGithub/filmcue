@@ -46,3 +46,13 @@ export async function loadRows(): Promise<Row[]> {
 export async function clearRows(): Promise<void> {
   await browser.storage.local.remove(ROWS);
 }
+
+/** The "% of sales driven by video" guess the person last chose. */
+export async function loadShare(): Promise<number | null> {
+  const v = (await browser.storage.local.get('share')).share;
+  return typeof v === 'number' && v >= 0 && v <= 100 ? v : null;
+}
+
+export async function saveShare(value: number): Promise<void> {
+  await browser.storage.local.set({ share: value });
+}

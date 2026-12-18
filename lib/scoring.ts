@@ -57,12 +57,19 @@ export function detectCategory(name: string | null): Category {
   return CATEGORY_MATCHES.find(([pattern]) => name && pattern.test(name))?.[1] ?? 'Other';
 }
 
-export type Verdict = 'worth' | 'maybe' | 'skip' | 'unknown';
+export type Verdict = 'worth' | 'maybe' | 'skip' | 'unknown' | 'novideo';
 
 /** Monthly dollar cutoffs for the verdict. Starting values, not calibrated. */
 export const THRESHOLDS = { worth: 30, maybe: 10 };
 
-export function verdictFor(earnings: number | null, ready: boolean): Verdict {
+/** Pays per sale: price times the onsite rate. */
+export function commissionPerSale(price: number | null, category: Category): number | null {
+  return price === null ? null : Math.round(price * ONSITE_RATES[category] * 100) / 100;
+}
+
+/** `hasCarousel` false means the page has no related-videos section, so there is no slot to compete for. */
+export function verdictFor(earnings: number | null, ready: boolean, hasCarousel = true): Verdict {
+  if (ready && !hasCarousel) return 'novideo';
   if (!ready || earnings === null) return 'unknown';
   if (earnings >= THRESHOLDS.worth) return 'worth';
   return earnings >= THRESHOLDS.maybe ? 'maybe' : 'skip';

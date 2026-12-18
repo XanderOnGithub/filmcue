@@ -1,6 +1,7 @@
 import type { Placement, Video } from './parser';
 
 export function summarize(asin: string, videos: Video[], amazonTotal: number | null = null, settled = false) {
+  const upperInfluencer = videos.filter((v) => v.creatorType === 'Influencer' && v.placement === 'upper').length;
   const influencer = videos.filter((v) => v.creatorType === 'Influencer');
   const isExact = (v: Video) => v.sourceAsin === asin || !!v.tagged?.includes(asin);
   const exact = influencer.filter(isExact).length;
@@ -24,6 +25,7 @@ export function summarize(asin: string, videos: Video[], amazonTotal: number | n
     exact,
     unknownVariant,
     sibling: influencer.length - exact - unknownVariant,
+    upperInfluencer,
     seller: videos.filter((v) => v.creatorType === 'Seller').length,
     unclassified,
     placement,

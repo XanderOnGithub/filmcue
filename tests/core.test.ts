@@ -2,8 +2,8 @@
 import { describe, expect, it } from 'vitest';
 import { summarize } from '../lib/counts';
 import { toTsv, type Row } from '../lib/export';
-import { asinFromUrl, mergeVideo, parseProduct, parseResponse, parseVideos } from '../lib/parser';
-import { detectCategory, estimateEarnings, estimateUnits, verdictFor } from '../lib/scoring';
+import { asinFromUrl, hasVideoCarousel, mergeVideo, parseProduct, parseResponse, parseVideos } from '../lib/parser';
+import { commissionPerSale, detectCategory, estimateEarnings, estimateUnits, verdictFor } from '../lib/scoring';
 
 const id = (n: string) => `amzn1.vse.video.${n}`;
 const doc = (html: string) => new DOMParser().parseFromString(html, 'text/html');
@@ -56,7 +56,7 @@ describe('parser', () => {
       <div id="corePrice_feature_div"><span class="a-price"><span class="a-offscreen">$1,039.99</span></span></div>
       <div id="socialProofingAsinFaceout_feature_div">5K+ bought in past month</div>
       <div id="prodDetails">Best Sellers Rank #1,234 in Electronics</div>`), 'B0HJH8LN7P');
-    expect(p).toEqual({ asin: 'B0HJH8LN7P', price: 1039.99, bsr: 1234, boughtPastMonth: 5000, videoTotal: null, category: 'Electronics' });
+    expect(p).toEqual({ asin: 'B0HJH8LN7P', price: 1039.99, bsr: 1234, boughtPastMonth: 5000, videoTotal: null, category: 'Electronics', rating: null, reviews: null });
   });
   it("reads Amazon's own video total", () => {
     expect(parseProduct(doc(`<span id="videoCount">7 VIDEOS</span>`), 'A').videoTotal).toBe(7);
@@ -137,12 +137,44 @@ describe('export', () => {
   it('writes a header, one tab-separated row per product and blank columns for hand notes', () => {
     const row: Row = { asin: 'B0HJH8LN7P', title: 'Gaming\tHeadset\nPro', category: 'Video Games', price: 39.99, bsr: 78,
       bought: 5000, units: 5750, videos: 7, influencer: 5, seller: 2, exact: 0, sibling: 5, notLoaded: 0, creators: 5,
-      newest: 'Dec 9, 2026', placement: 'bottom_only', earnings: 20.1, verdict: 'maybe', captured: '2026-12-17' };
+      newest: 'Dec 9, 2026', placement: 'bottom_only', upperInfluencer: 0, hasVideoSection: true, rating: 4.4, reviews: 448,
+      commissionPerSale: 0.2, earnings: 20.1, verdict: 'maybe', captured: '2026-12-17' };
     const [head, line] = toTsv([row]).split('\n');
     expect(head!.split('\t').slice(-2)).toEqual(['your_call', 'notes']);
     const cols = line!.split('\t');
     expect(cols).toHaveLength(head!.split('\t').length);
     expect(cols[1]).toBe('Gaming Headset Pro');
     expect(cols.slice(-2)).toEqual(['', '']);
+  });
+});
+
+// Trimmed from amazon.com/dp/B0CZPLV566 (Beats Solo 4), 2026-12-17. A brand page: video IDs are
+// "ive.vendor", there is no related-videos carousel, and there is no Best Sellers Rank row.
+describe('brand pages', () => {
+  const beats = `<script>x = [{"creatorProfile":{},"groupType":"IB_G1","aciContentId":"amzn1.ive.vendor.video.0f76f94afbb748f2b580a967714f7e36","title":"Behind the Design"},
+    {"creatorProfile":{},"groupType":"IB_G1","aciContentId":"amzn1.ive.vendor.video.04dce7d4626f42cb966e0446d1b387e8","title":"Unboxing"}]; 'totalVideoCount': 2</script>
+    <span id="acrPopover" title="4.6 out of 5 stars"></span><span id="acrCustomerReviewText">(31,367)</span>
+    <div id="prodDetails">Technical Details Date First Available April 30, 2024</div>`;
+  it('reads brand (vendor) videos as seller videos', () => {
+    const v = parseVideos(doc(beats));
+    expect(v.map((x) => x.id)).toEqual([
+      'amzn1.ive.vendor.video.0f76f94afbb748f2b580a967714f7e36', 'amzn1.ive.vendor.video.04dce7d4626f42cb966e0446d1b387e8']);
+    expect(v.every((x) => x.creatorType === 'Seller' && x.placement === 'none')).toBe(true);
+  });
+  it('reads rating and review count, and tolerates a missing rank', () => {
+    expect(parseProduct(doc(beats), 'B0CZPLV566')).toMatchObject({ rating: 4.6, reviews: 31367, bsr: null, category: null, videoTotal: 2 });
+  });
+  it('detects whether the page has a video carousel', () => {
+    expect(hasVideoCarousel(doc(beats))).toBe(false);
+    expect(hasVideoCarousel(doc('<div id="vse-placeholder-related-videos"></div>'))).toBe(true);
+  });
+  it('gives no estimate when there is no carousel to appear in', () => {
+    expect(verdictFor(300, true, false)).toBe('novideo');
+    expect(verdictFor(300, false, false)).toBe('unknown');
+    expect(verdictFor(300, true, true)).toBe('worth');
+  });
+  it('computes commission per sale from price and onsite rate', () => {
+    expect(commissionPerSale(99.95, 'Other')).toBe(1);
+    expect(commissionPerSale(null, 'Other')).toBeNull();
   });
 });

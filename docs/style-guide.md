@@ -35,7 +35,7 @@ Spacing rhythm: pill to number 16, number to caption 8, caption to counts 20.
 
 ## Components
 - **Section:** top border, `--fc-space-3` above and below, muted `h2`.
-- **Verdict pill:** fully rounded, 12px / 600, solid fill with the matching `--fc-on-*` text. Always carries words.
+- **Verdict pill:** fully rounded (the "No video section" and "Reading the page…" states use the neutral fill), 12px / 600, solid fill with the matching `--fc-on-*` text. Always carries words.
 - **Count columns:** three equal columns, number (20px / 600) over a muted 11px label. Unknown counts show `—`.
 - **Detail row:** `dl` grid, label left, value right in weight 600.
 - **Field:** muted label above a 32px control, full width.
